@@ -356,6 +356,9 @@
             <button id="tab-emergencies" class="admin-tab-btn" onclick="switchAdminTab('emergencies')" style="border-color: rgba(239, 68, 68, 0.4); color: #F87171;">
                 <i class="fa-solid fa-shield-heart"></i> SOS Emergencies (<span id="tab-emergencies-count">0</span>)
             </button>
+            <button id="tab-breakdowns" class="admin-tab-btn" onclick="switchAdminTab('breakdowns')" style="border-color: rgba(245, 158, 11, 0.45); color: #FBBF24;">
+                <i class="fa-solid fa-bus-simple"></i> Breakdowns &amp; Dispatch (<span id="tab-breakdowns-count">0</span>)
+            </button>
         </div>
 
         <!-- TAB 1: FLEET & ROUTE MANAGEMENT -->
@@ -752,7 +755,77 @@
                 </table>
             </div>
         </div>
+        <!-- TAB 10: SMART BREAKDOWN DETECTION & REPLACEMENT DISPATCH -->
+        <div id="section-breakdowns" class="glass-panel" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <h2 style="margin: 0 0 0.25rem 0; font-size: 1.35rem; color: #FFFFFF;"><i class="fa-solid fa-triangle-exclamation" style="color: #FBBF24;"></i> Smart Breakdown Detection &amp; Replacement Dispatch</h2>
+                    <p style="color: var(--text-muted); font-size: 0.88rem; margin: 0;">Verify GPS abnormal-stop alerts, confirm driver breakdown reports, and assign live replacement buses.</p>
+                </div>
+                <div style="display: flex; gap: 0.8rem; flex-wrap: wrap;">
+                    <button class="btn-primary-gradient" onclick="simulateGpsAnomalyAdmin()" style="background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);">
+                        <i class="fa-solid fa-satellite-dish"></i> Simulate GPS 5m Stop
+                    </button>
+                    <button class="sim-btn" onclick="renderBreakdownsTable()">
+                        <i class="fa-solid fa-arrows-rotate"></i> Refresh Incidents
+                    </button>
+                </div>
+            </div>
+            <div style="overflow-x: auto;">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Incident ID</th>
+                            <th>Bus &amp; Route</th>
+                            <th>City &amp; Location</th>
+                            <th>Detection &amp; Reason</th>
+                            <th>Replacement Bus</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="breakdowns-table-body">
+                        <tr>
+                            <td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                                <i class="fa-solid fa-spinner fa-spin" style="margin-right: 0.5rem;"></i> Loading breakdown incidents...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </main>
+
+    <!-- Modal: Assign Replacement Bus -->
+    <div id="replacement-bus-modal" class="modal-overlay">
+        <div class="modal-box animate-fade-in-up" style="max-width: 460px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem; border-bottom: 1px solid var(--card-border); padding-bottom: 0.8rem;">
+                <h3 style="margin: 0; color: #34D399; font-family: var(--font-heading);"><i class="fa-solid fa-bus"></i> Assign Replacement Bus</h3>
+                <button type="button" onclick="closeModal('replacement-bus-modal')" style="background: none; border: none; font-size: 1.2rem; color: var(--text-secondary); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="submitReplacementBus(event); return false;">
+                <input type="hidden" id="rep-incident-id">
+                <div style="margin-bottom: 1rem;">
+                    <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.35rem; font-weight: 600;">Replacement Bus Number</label>
+                    <input type="text" id="rep-bus-number" class="search-input" style="width: 100%; box-sizing: border-box;" value="512B" required>
+                </div>
+                <div style="margin-bottom: 1rem;">
+                    <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.35rem; font-weight: 600;">Estimated Arrival (ETA in mins)</label>
+                    <input type="number" id="rep-eta-mins" class="search-input" style="width: 100%; box-sizing: border-box;" value="12" min="1" max="120" required>
+                </div>
+                <div style="margin-bottom: 1.4rem;">
+                    <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.35rem; font-weight: 600;">Pickup Stop / Landmark</label>
+                    <input type="text" id="rep-pickup-stop" class="search-input" style="width: 100%; box-sizing: border-box;" value="Silk Board Stop" required>
+                </div>
+                <div style="display: flex; gap: 0.8rem; justify-content: flex-end;">
+                    <button type="button" onclick="closeModal('replacement-bus-modal')" class="sim-btn" style="padding: 0.6rem 1.1rem;">Cancel</button>
+                    <button type="submit" class="btn-primary-gradient" style="padding: 0.6rem 1.3rem; background: linear-gradient(135deg, #10B981 0%, #059669 100%);">
+                        <i class="fa-solid fa-paper-plane"></i> Dispatch Replacement
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <!-- Modal 1: Add/Edit Bus Route Modal -->
     <div id="route-modal" class="modal-overlay">
@@ -1234,6 +1307,7 @@
     <script src="js/app.js?v=8"></script>
     <script src="js/transit-data.js"></script>
     <script src="js/backend-api.js"></script>
+    <script src="js/breakdown-engine.js"></script>
     <script src="js/admin.js?v=8"></script>
     <script>
         function logService(vehId) {

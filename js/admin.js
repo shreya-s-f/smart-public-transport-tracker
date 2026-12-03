@@ -114,7 +114,7 @@ function switchAdminTab(tab) {
     const targetBtn = document.getElementById(`tab-${tab}`);
     if (targetBtn) targetBtn.classList.add('active');
 
-    const sections = ['buses', 'drivers', 'maintenance', 'complaints', 'lostfound', 'cities', 'subscribers', 'passengers', 'emergencies'];
+    const sections = ['buses', 'drivers', 'maintenance', 'complaints', 'lostfound', 'cities', 'subscribers', 'passengers', 'emergencies', 'breakdowns'];
     sections.forEach(s => {
         const el = document.getElementById(`section-${s}`);
         if (el) el.style.display = (s === tab ? 'block' : 'none');
@@ -129,6 +129,7 @@ function switchAdminTab(tab) {
     if (tab === 'subscribers') renderAdminSubscribers();
     if (tab === 'passengers') renderAdminPassengers();
     if (tab === 'emergencies') renderEmergenciesTable();
+    if (tab === 'breakdowns') renderBreakdownsTable();
 
     loadAdminOverviewStats();
 }
@@ -145,6 +146,7 @@ async function renderAllAdminData() {
     await renderAdminSubscribers();
     await renderAdminPassengers();
     await renderEmergenciesTable();
+    await renderBreakdownsTable();
 }
 
 // --- LIVE OVERVIEW KPI METRICS ---
@@ -1702,6 +1704,136 @@ window.renderEmergenciesTable = renderEmergenciesTable;
 window.resolveEmergencyRecord = resolveEmergencyRecord;
 window.deleteEmergencyRecord = deleteEmergencyRecord;
 window.triggerTestEmergency = triggerTestEmergency;
+
+// ============================================================================
+// SMART BREAKDOWN DETECTION & REPLACEMENT BUS DISPATCH
+// ============================================================================
+async function renderBreakdownsTable() {
+    const tbody = document.getElementById('breakdowns-table-body');
+    const countBadge = document.getElementById('tab-breakdowns-count');
+    if (!tbody || !window.TransitBreakdownEngine) return;
+
+    const list = await window.TransitBreakdownEngine.fetchBreakdowns();
+    const activeCount = list.filter(b => b.status !== 'RESOLVED').length;
+    if (countBadge) countBadge.textContent = activeCount;
+
+    if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-muted);">No breakdown incidents recorded. Fleet operating normally.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = list.map(b => {
+        const isPossible = b.status === 'POSSIBLE_BREAKDOWN';
+        const isResolved = b.status === 'RESOLVED';
+        const hasRep = Boolean(b.replacementBus && b.replacementBus.busNumber);
+
+        const statusBadge = isResolved
+            ? `<span class="badge-pill" style="background: rgba(16,185,129,0.18); color: #34D399;">RESOLVED</span>`
+            : isPossible
+                ? `<span class="badge-pill" style="background: rgba(245,158,11,0.2); color: #FBBF24;">⚠️ POSSIBLE BREAKDOWN</span>`
+                : hasRep
+                    ? `<span class="badge-pill" style="background: rgba(56,189,248,0.2); color: #38BDF8;">🔄 REPLACEMENT ASSIGNED</span>`
+                    : `<span class="badge-pill" style="background: rgba(239,68,68,0.22); color: #F87171;">🔴 BREAKDOWN</span>`;
+
+        const repHtml = hasRep
+            ? `<div style="color: #34D399; font-weight: 700;">Bus ${b.replacementBus.busNumber}</div><div style="font-size: 0.76rem; color: var(--text-muted);">ETA: ${b.replacementBus.etaMinutes}m &bull; ${b.replacementBus.pickupStop}</div>`
+            : `<span style="color: var(--text-muted); font-size: 0.82rem;">Not assigned</span>`;
+
+        return `
+            <tr>
+                <td><strong style="color: #38BDF8; font-family: monospace;">${b.id}</strong></td>
+                <td>
+                    <strong>Bus ${b.busNumber}</strong>
+                    <div style="font-size: 0.78rem; color: var(--text-muted);">${b.routeName || b.routeId}</div>
+                </td>
+                <td>
+                    <strong>${b.city}</strong>
+                    <div style="font-size: 0.78rem; color: var(--text-muted);">${b.locationName}</div>
+                </td>
+                <td style="max-width: 240px;">
+                    <span style="font-size: 0.72rem; color: #FBBF24; font-weight: 700;">${b.detectionLevel}</span>
+                    <div style="font-size: 0.82rem; color: #E2E8F0;">${b.reason}</div>
+                </td>
+                <td>${repHtml}</td>
+                <td>${statusBadge}</td>
+                <td>
+                    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                        ${isPossible ? `<button class="sim-btn" style="padding: 0.3rem 0.6rem; font-size: 0.76rem; color: #FBBF24; border-color: rgba(245,158,11,0.4);" onclick="confirmBreakdownAdmin('${b.id}')"><i class="fa-solid fa-check"></i> Verify</button>` : ''}
+                        ${!isResolved ? `<button class="sim-btn" style="padding: 0.3rem 0.6rem; font-size: 0.76rem; color: #34D399; border-color: rgba(16,185,129,0.4);" onclick="openReplacementModal('${b.id}', '${(b.locationName || '').replace(/'/g, "\\'")}')"><i class="fa-solid fa-bus"></i> Assign Bus</button>` : ''}
+                        ${!isResolved ? `<button class="sim-btn" style="padding: 0.3rem 0.6rem; font-size: 0.76rem; color: #38BDF8;" onclick="resolveBreakdownAdmin('${b.id}')"><i class="fa-solid fa-circle-check"></i> Resolve</button>` : ''}
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function confirmBreakdownAdmin(id) {
+    if (!window.TransitBreakdownEngine) return;
+    await window.TransitBreakdownEngine.confirmBreakdown(id, 'Mechanical issue (Verified by Dispatcher)', '45 mins');
+    showAdminToast(`Incident ${id} verified as CONFIRMED BREAKDOWN. Passengers alerted.`);
+    await renderBreakdownsTable();
+}
+
+function openReplacementModal(id, defaultPickup) {
+    document.getElementById('rep-incident-id').value = id;
+    document.getElementById('rep-pickup-stop').value = defaultPickup || 'Silk Board Stop';
+    openModal('replacement-bus-modal');
+}
+
+async function submitReplacementBus(e) {
+    e.preventDefault();
+    if (!window.TransitBreakdownEngine) return;
+    const id = document.getElementById('rep-incident-id').value;
+    const replacementBusNumber = document.getElementById('rep-bus-number').value.trim() || '512B';
+    const etaMinutes = Number(document.getElementById('rep-eta-mins').value || 12);
+    const pickupStop = document.getElementById('rep-pickup-stop').value.trim() || 'Silk Board Stop';
+
+    await window.TransitBreakdownEngine.assignReplacement(id, {
+        replacementBusNumber,
+        etaMinutes,
+        pickupStop
+    });
+
+    closeModal('replacement-bus-modal');
+    showAdminToast(`Replacement Bus ${replacementBusNumber} dispatched (ETA: ${etaMinutes}m)!`);
+    await renderBreakdownsTable();
+}
+
+async function resolveBreakdownAdmin(id) {
+    if (!window.TransitBreakdownEngine) return;
+    await window.TransitBreakdownEngine.resolveBreakdown(id);
+    showAdminToast(`Breakdown ${id} marked RESOLVED. Service restored.`);
+    await renderBreakdownsTable();
+}
+
+async function simulateGpsAnomalyAdmin() {
+    if (!window.TransitBreakdownEngine) return;
+    const res = await window.TransitBreakdownEngine.sendTelemetryPing({
+        busId: 'KA-01-F-500D',
+        busNumber: '500D',
+        routeId: '500D',
+        routeName: 'Hebbal → Silk Board',
+        city: 'Bangalore',
+        latitude: 12.9177,
+        longitude: 77.6238,
+        locationName: 'Silk Board Junction',
+        speedKmh: 0,
+        stationarySeconds: 480,
+        lastGpsUpdateSec: 12
+    });
+    if (res && res.anomalyDetected) {
+        showAdminToast('⚠️ Auto GPS Detection: Bus 500D stationary > 8 mins! Flagged as POSSIBLE BREAKDOWN.');
+        await renderBreakdownsTable();
+    }
+}
+
+window.renderBreakdownsTable = renderBreakdownsTable;
+window.confirmBreakdownAdmin = confirmBreakdownAdmin;
+window.openReplacementModal = openReplacementModal;
+window.submitReplacementBus = submitReplacementBus;
+window.resolveBreakdownAdmin = resolveBreakdownAdmin;
+window.simulateGpsAnomalyAdmin = simulateGpsAnomalyAdmin;
 
 window.openAddRouteModal = openAddRouteModal;
 window.openEditRouteModal = openEditRouteModal;

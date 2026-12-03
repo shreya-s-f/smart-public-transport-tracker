@@ -565,6 +565,29 @@
             </div>
         </div>
         <!-- ============================================== -->
+        <!-- LIVE BREAKDOWN & DISRUPTION FEED (SECTION 2.5) -->
+        <!-- ============================================== -->
+        <section style="margin: 2.5rem 0 2rem 0;" id="live-disruption-section" aria-label="Live Transit Disruption Feed">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem; margin-bottom: 1rem;">
+                <div>
+                    <span class="section-pill" style="background: rgba(239, 68, 68, 0.14); color: #F87171; border-color: rgba(239, 68, 68, 0.3);"><i class="fa-solid fa-tower-broadcast fa-beat"></i> SMART BREAKDOWN DETECTION</span>
+                    <h3 style="margin: 0.35rem 0 0 0; font-size: 1.35rem; color: #FFFFFF;">Live Transit Disruption &amp; Replacement Feed</h3>
+                </div>
+                <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+                    <a href="tracking.html" class="sim-btn" style="text-decoration: none; font-size: 0.82rem; padding: 0.45rem 0.9rem; color: #38BDF8;">
+                        <i class="fa-solid fa-bus-simple"></i> Driver / GPS Console
+                    </a>
+                    <a href="notifications.html" class="sim-btn" style="text-decoration: none; font-size: 0.82rem; padding: 0.45rem 0.9rem; color: #F87171;">
+                        <i class="fa-solid fa-bell"></i> All Alerts
+                    </a>
+                </div>
+            </div>
+            <div id="home-breakdown-disruption-feed">
+                <!-- Populated dynamically by TransitBreakdownEngine -->
+            </div>
+        </section>
+
+        <!-- ============================================== -->
         <!-- INTERACTIVE BENTO GRID SHOWCASE (SECTION 3)    -->
         <!-- ============================================== -->
         <section style="margin: 4.5rem 0 3.5rem 0;" id="features-bento" aria-label="Smart Features Bento Grid">
@@ -1469,11 +1492,44 @@
             }
         }
 
-        // Animate hero counters on load
+        // Animate hero counters on load & render Live Breakdown Feed
+        async function renderHomeBreakdownFeed() {
+            const container = document.getElementById('home-breakdown-disruption-feed');
+            if (!container || !window.TransitBreakdownEngine) return;
+            const city = localStorage.getItem('spt-city') || 'Delhi';
+            let incidents = await window.TransitBreakdownEngine.fetchBreakdowns({ city, activeOnly: true });
+            if (!incidents.length) {
+                // Show network-wide active breakdowns if none in selected city
+                incidents = await window.TransitBreakdownEngine.fetchBreakdowns({ activeOnly: true });
+            }
+            if (!incidents.length) {
+                container.innerHTML = `
+                    <div class="glass-card" style="padding: 1.1rem 1.4rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem; border-left: 4px solid #10B981;">
+                        <div style="display: flex; align-items: center; gap: 0.75rem;">
+                            <i class="fa-solid fa-circle-check" style="color: #34D399; font-size: 1.3rem;"></i>
+                            <div>
+                                <strong style="color: #FFFFFF;">All Fleet Corridors Operating Normally</strong>
+                                <div style="font-size: 0.84rem; color: var(--text-secondary);">Zero active vehicle breakdowns detected by GPS telemetry.</div>
+                            </div>
+                        </div>
+                        <a href="tracking.html" class="sim-btn" style="text-decoration: none; font-size: 0.8rem; padding: 0.4rem 0.85rem;">Test Breakdown / GPS Stop</a>
+                    </div>
+                `;
+                return;
+            }
+            container.innerHTML = incidents.slice(0, 3).map(inc => window.TransitBreakdownEngine.renderBreakdownAlertCard(inc)).join('');
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             setTimeout(animateCounters, 300);
+            renderHomeBreakdownFeed();
+            const citySel = document.querySelector('.city-selector');
+            if (citySel) {
+                citySel.addEventListener('change', () => setTimeout(renderHomeBreakdownFeed, 100));
+            }
         });
     </script>
+    <script src="js/breakdown-engine.js"></script>
     <script src="js/enhance.js"></script>
 <script src="js/onboarding-tour.js" defer></script>
     <script src="js/ai-assistant.js" defer></script>

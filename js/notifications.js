@@ -196,6 +196,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const API_BASE = (window.location.protocol === 'file:' || (window.location.port && window.location.port !== '5000')) ? 'http://localhost:5000' : '';
         const subscriberEmail = localStorage.getItem('spt-subscriber-email') || '';
+        let activeCategoryFilter = 'all';
+
+        const filterPills = document.querySelectorAll('#alert-category-filters .filter-pill');
+        filterPills.forEach(pill => {
+            pill.addEventListener('click', () => {
+                filterPills.forEach(p => p.classList.remove('active'));
+                pill.classList.add('active');
+                activeCategoryFilter = pill.getAttribute('data-filter') || 'all';
+                loadAndRenderAlerts();
+            });
+        });
 
         async function loadAndRenderAlerts() {
             let backendAlerts = [];
@@ -269,7 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderAlertsList(allAlerts);
         }
 
-        function renderAlertsList(alerts) {
+        async function renderAlertsList(alerts) {
             alertsContainer.innerHTML = '';
 
             // Render subscription status pill banner at top
@@ -371,8 +382,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
             }
 
+            // Render Active Smart Breakdown & Replacement Bus Cards
+            if (window.TransitBreakdownEngine && (activeCategoryFilter === 'all' || activeCategoryFilter === 'breakdown')) {
+                let breakdowns = await window.TransitBreakdownEngine.fetchBreakdowns({ city: currentCity, activeOnly: true });
+                if (!breakdowns.length && activeCategoryFilter === 'breakdown') {
+                    breakdowns = await window.TransitBreakdownEngine.fetchBreakdowns({ activeOnly: true });
+                }
+                if (breakdowns.length > 0) {
+                    const bdWrapper = document.createElement('div');
+                    bdWrapper.id = 'breakdown-alerts-wrapper';
+                    bdWrapper.style.marginBottom = '1.2rem';
+                    bdWrapper.innerHTML = breakdowns.map(b => window.TransitBreakdownEngine.renderBreakdownAlertCard(b)).join('');
+                    alertsContainer.appendChild(bdWrapper);
+                }
+            }
+
+            // Filter Alert Cards by Category
+            const filteredAlerts = alerts.filter(a => {
+                if (activeCategoryFilter === 'all') return true;
+                if (activeCategoryFilter === 'breakdown') return a.type === 'breakdown' || a.incidentId;
+                if (activeCategoryFilter === 'crowdsourced') return Boolean(a.isCrowdsourced);
+                return (a.type || '').toLowerCase() === activeCategoryFilter;
+            });
+
             // Render Alert Cards
-            alerts.forEach((notif, index) => {
+            filteredAlerts.forEach((notif, index) => {
                 let icon = 'fa-circle-info';
                 let color = 'var(--accent-color)';
                 let badgeText = notif.isCrowdsourced ? 'Commuter Broadcast' : (notif.isSubscriberAlert ? 'Inbox Service Alert' : 'General Notice');

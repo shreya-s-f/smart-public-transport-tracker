@@ -144,12 +144,17 @@
             </form>
         </div>
 
+        <!-- Live Breakdown & Replacement Bus Alert Banner -->
+        <div id="tracking-breakdown-banner" style="margin-bottom: 1rem;"></div>
+
         <!-- Simulation Controls Bar -->
         <div class="sim-panel animate-fade-in-up">
             <div class="sim-controls">
                 <button class="sim-btn" id="sim-play-pause-btn"><i class="fa-solid fa-pause"></i> Pause</button>
                 <button class="sim-btn" id="sim-reset-btn"><i class="fa-solid fa-rotate-left"></i> Restart</button>
                 <button class="sim-btn" id="sim-speed-btn"><i class="fa-solid fa-forward-step"></i> Speed: 1x</button>
+                <button class="sim-btn" id="sim-abnormal-stop-btn" style="border-color: rgba(245, 158, 11, 0.45); color: #FBBF24;" title="Simulate GPS speed 0 km/h for >5 mins (Level 1 Auto-Detection)"><i class="fa-solid fa-stopwatch"></i> Simulate 5m GPS Stop</button>
+                <button class="btn-primary" id="driver-report-breakdown-btn" style="background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%); border: none; padding: 0.45rem 0.95rem; font-size: 0.84rem; font-weight: 800; border-radius: 8px; color: #FFFFFF; cursor: pointer;"><i class="fa-solid fa-triangle-exclamation"></i> 🚨 REPORT BREAKDOWN</button>
             </div>
             <div style="display: flex; gap: 1.5rem; font-size: 0.88rem; color: var(--text-secondary); align-items: center; flex-wrap: wrap;">
                 <span><i class="fa-solid fa-gauge-high" style="color: var(--accent-color);"></i> Speed: <strong id="sim-speed-val" style="color: var(--text-primary);">38 km/h</strong></span>
@@ -271,6 +276,45 @@
     <script src="js/app.js?v=6"></script>
     <script src="js/transit-data.js"></script>
     <script src="js/backend-api.js"></script>
+    <!-- Driver Breakdown Reporting Modal (Level 2 Confirmation) -->
+    <div class="modal-overlay" id="driver-breakdown-modal">
+        <div class="modal-content glass-card animate-zoom-in" style="max-width: 500px; padding: 1.8rem; text-align: left;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--card-border); padding-bottom: 0.75rem;">
+                <h3 style="margin: 0; font-size: 1.2rem; color: #EF4444;"><i class="fa-solid fa-bus-simple"></i> 🚨 Driver Breakdown Console</h3>
+                <button type="button" onclick="document.getElementById('driver-breakdown-modal').classList.remove('active')" style="background: transparent; border: none; font-size: 1.4rem; color: var(--text-secondary); cursor: pointer;">&times;</button>
+            </div>
+            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">
+                Confirm vehicle breakdown for <strong id="drv-modal-bus-label" style="color: var(--text-primary);">Bus 500A</strong>. Passengers and Admin Dispatchers will be alerted immediately.
+            </p>
+            <form id="driver-breakdown-form">
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label style="display: block; font-weight: 700; margin-bottom: 0.5rem; font-size: 0.88rem;">Breakdown Reason</label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; font-size: 0.88rem;">
+                        <label style="display: flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.7rem; border: 1px solid var(--card-border); border-radius: 8px; cursor: pointer;"><input type="radio" name="breakdown-reason" value="Tyre puncture" checked> Tyre puncture</label>
+                        <label style="display: flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.7rem; border: 1px solid var(--card-border); border-radius: 8px; cursor: pointer;"><input type="radio" name="breakdown-reason" value="Engine problem"> Engine problem</label>
+                        <label style="display: flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.7rem; border: 1px solid var(--card-border); border-radius: 8px; cursor: pointer;"><input type="radio" name="breakdown-reason" value="Accident"> Accident</label>
+                        <label style="display: flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.7rem; border: 1px solid var(--card-border); border-radius: 8px; cursor: pointer;"><input type="radio" name="breakdown-reason" value="Mechanical issue"> Mechanical issue</label>
+                        <label style="display: flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.7rem; border: 1px solid var(--card-border); border-radius: 8px; cursor: pointer; grid-column: span 2;"><input type="radio" name="breakdown-reason" value="Other"> Other / Electrical Fault</label>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label style="display: block; font-weight: 700; margin-bottom: 0.35rem; font-size: 0.85rem;">Current Stop / Road Location</label>
+                    <input type="text" id="drv-breakdown-location" class="search-input" style="width: 100%; box-sizing: border-box;" value="Silk Board Road" required>
+                </div>
+                <div class="form-group" style="margin-bottom: 1.2rem;">
+                    <label style="display: block; font-weight: 700; margin-bottom: 0.35rem; font-size: 0.85rem;">Estimated Repair Time</label>
+                    <select id="drv-breakdown-eta" class="search-input" style="width: 100%; box-sizing: border-box;">
+                        <option value="20 mins">20 minutes</option>
+                        <option value="45 mins" selected>45 minutes (Replacement Recommended)</option>
+                        <option value="1.5 hours">1.5 hours (Tow Required)</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn-primary" style="width: 100%; padding: 0.85rem; font-weight: 800; background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%); border: none; color: #FFFFFF; border-radius: 10px; cursor: pointer;">🚨 REPORT BREAKDOWN &amp; ALERT PASSENGERS</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/breakdown-engine.js"></script>
     <script src="js/tracking.js"></script>
 <script src="js/onboarding-tour.js" defer></script>
     <script src="js/ai-assistant.js" defer></script>

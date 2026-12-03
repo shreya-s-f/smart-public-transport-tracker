@@ -296,6 +296,40 @@ db.notifications = Array.isArray(db.notifications) ? db.notifications : [
 db.sos = Array.isArray(db.sos) ? db.sos : [];
 db.tickets = Array.isArray(db.tickets) ? db.tickets : [];
 db.sentEmails = Array.isArray(db.sentEmails) ? db.sentEmails : [];
+db.breakdowns = Array.isArray(db.breakdowns) && db.breakdowns.length ? db.breakdowns : [
+    {
+        id: 'INC-500A',
+        busId: 'KA-01-F-500A',
+        busNumber: '500A',
+        routeId: '500A',
+        routeName: 'Silk Board → Tech Park',
+        city: 'Bangalore',
+        driverId: 'DRV-101',
+        driverName: 'Ramesh Kumar',
+        latitude: 12.9177,
+        longitude: 77.6238,
+        locationName: 'Silk Board Road',
+        status: 'REPLACEMENT_ASSIGNED',
+        detectionLevel: 'DRIVER_REPORTED',
+        reason: 'Tyre puncture',
+        stationaryMinutes: 8,
+        lastGpsUpdateSec: 12,
+        reportedAt: new Date(Date.now() - 4 * 60000).toISOString(),
+        confirmedAt: new Date(Date.now() - 3 * 60000).toISOString(),
+        estimatedRepairTime: '45 mins',
+        replacementBus: {
+            busId: 'KA-01-F-512B',
+            busNumber: '512B',
+            etaMinutes: 12,
+            pickupStop: 'Silk Board Stop',
+            latitude: 12.9110,
+            longitude: 77.6145,
+            assignedAt: new Date(Date.now() - 2 * 60000).toISOString(),
+            status: 'EN_ROUTE'
+        },
+        resolvedAt: null
+    }
+];
 
 // Save to disk helper
 const save = () => {
@@ -557,6 +591,7 @@ app.get('/api/admin/stats', (req, res) => {
             totalDrivers: (db.drivers || []).length,
             totalRoutes: allRoutesCount,
             activeEmergencies: (db.sos || []).filter(s => s && s.status !== 'RESOLVED').length,
+            activeBreakdowns: (db.breakdowns || []).filter(b => b && b.status !== 'RESOLVED').length,
             pendingComplaints: pendingComplaints,
             totalSubscribers: subscribers.length,
             activeSubscribers: activeSubs
@@ -1431,6 +1466,317 @@ app.get('/api/safety/helplines', (req, res) => {
             { number: '108', title: 'Emergency Medical Ambulance', subtitle: 'Rapid Trauma & Health Assistance', color: '#10b981' }
         ]
     });
+});
+
+// ============================================================================
+// SMART BREAKDOWN DETECTION & REPLACEMENT BUS REST ENDPOINTS
+// ============================================================================
+function createBreakdownFeedAlert(incident) {
+    if (!Array.isArray(db.alerts)) db.alerts = [];
+    const isPossible = incident.status === 'POSSIBLE_BREAKDOWN';
+    const hasReplacement = Boolean(incident.replacementBus && incident.replacementBus.busNumber);
+    const alertId = `ALT-INC-${incident.id}`;
+
+    const title = isPossible
+        ? `⚠️ Bus ${incident.busNumber} may be experiencing a breakdown`
+        : `🚨 Bus ${incident.busNumber} has broken down${hasReplacement ? ` • Replacement: ${incident.replacementBus.busNumber}` : ''}`;
+
+    const message = isPossible
+        ? `Stationary for ${incident.stationaryMinutes || 6} minutes at ${incident.locationName || 'route corridor'} (GPS speed 0 km/h). Dispatcher verification pending.`
+        : `Route: ${incident.routeName || incident.routeId} • Reason: ${incident.reason || 'Mechanical issue'} at ${incident.locationName || 'route corridor'}.${hasReplacement ? ` Replacement Bus ${incident.replacementBus.busNumber} assigned (ETA: ${incident.replacementBus.etaMinutes || 12} mins at ${incident.replacementBus.pickupStop || incident.locationName}).` : ' Please use alternate route or await replacement bus.'}`;
+
+    const existingIdx = db.alerts.findIndex(a => a.id === alertId);
+    const alertObj = {
+        id: alertId,
+        incidentId: incident.id,
+        type: isPossible ? 'warning' : 'breakdown',
+        title,
+        message,
+        city: incident.city || 'Bangalore',
+        route: incident.routeId || incident.busNumber,
+        location: incident.locationName,
+        reason: incident.reason,
+        status: incident.status,
+        replacementBus: incident.replacementBus || null,
+        severity: isPossible ? 'warning' : 'danger',
+        time: 'Just now',
+        reportedAt: incident.reportedAt || new Date().toISOString()
+    };
+
+    if (existingIdx >= 0) {
+        db.alerts[existingIdx] = alertObj;
+    } else {
+        db.alerts.unshift(alertObj);
+    }
+
+    if (!Array.isArray(db.notifications)) db.notifications = [];
+    const notifId = `NOTIF-INC-${incident.id}-${Date.now().toString(36).slice(-4)}`;
+    db.notifications.unshift({
+        id: notifId,
+        city: incident.city || 'Bangalore',
+        type: isPossible ? 'warning' : 'breakdown',
+        title,
+        message,
+        time: 'Just now',
+        timestamp: new Date().toISOString(),
+        route: incident.routeId || incident.busNumber,
+        delivered: true
+    });
+}
+
+// Get all breakdowns (supports ?city=...&routeId=...&activeOnly=true)
+app.get('/api/breakdowns', (req, res) => {
+    const city = (req.query.city || '').toLowerCase().trim();
+    const routeId = (req.query.routeId || '').toLowerCase().trim();
+    const activeOnly = req.query.activeOnly === 'true';
+
+    let list = Array.isArray(db.breakdowns) ? [...db.breakdowns] : [];
+    if (city && city !== 'all') {
+        list = list.filter(b => (b.city || '').toLowerCase() === city);
+    }
+    if (routeId) {
+        list = list.filter(b => (b.routeId || '').toLowerCase() === routeId || (b.busNumber || '').toLowerCase() === routeId);
+    }
+    if (activeOnly) {
+        list = list.filter(b => b.status !== 'RESOLVED');
+    }
+
+    list.sort((a, b) => new Date(b.reportedAt || 0) - new Date(a.reportedAt || 0));
+    res.json({ success: true, count: list.length, data: list });
+});
+
+// Level 1: Automatic GPS Telemetry Abnormal-Stop Detection
+app.post('/api/telemetry/gps', (req, res) => {
+    const body = req.body || {};
+    const busId = body.busId || 'KA-01-F-500A';
+    const busNumber = body.busNumber || body.routeId || '500A';
+    const routeId = body.routeId || busNumber;
+    const routeName = body.routeName || `Route ${routeId}`;
+    const city = body.city || 'Bangalore';
+    const speedKmh = Number(body.speedKmh ?? 0);
+    const stationarySeconds = Number(body.stationarySeconds ?? 0);
+    const lastGpsUpdateSec = Number(body.lastGpsUpdateSec ?? 3);
+    const latitude = Number(body.latitude ?? 12.9177);
+    const longitude = Number(body.longitude ?? 77.6238);
+    const locationName = body.locationName || 'Silk Board Road';
+
+    if (!Array.isArray(db.breakdowns)) db.breakdowns = [];
+
+    // Abnormal stop threshold: speed == 0 and stationary >= 300s (5 minutes)
+    if (speedKmh === 0 && stationarySeconds >= 300) {
+        let existing = db.breakdowns.find(
+            b => b.status !== 'RESOLVED' && (b.busId === busId || b.routeId === routeId)
+        );
+
+        const stationaryMinutes = Math.max(5, Math.round(stationarySeconds / 60));
+
+        if (!existing) {
+            existing = {
+                id: 'INC-' + Date.now().toString(36).toUpperCase().slice(-6),
+                busId,
+                busNumber,
+                routeId,
+                routeName,
+                city,
+                driverId: body.driverId || 'DRV-AUTO',
+                driverName: body.driverName || 'Assigned Pilot',
+                latitude,
+                longitude,
+                locationName,
+                status: 'POSSIBLE_BREAKDOWN',
+                detectionLevel: 'AUTO_GPS',
+                reason: `Abnormal stop detected via GPS (stationary for ${stationaryMinutes} mins, speed 0 km/h). Pending driver/dispatcher confirmation.`,
+                stationaryMinutes,
+                lastGpsUpdateSec,
+                reportedAt: new Date().toISOString(),
+                confirmedAt: null,
+                estimatedRepairTime: 'Pending assessment',
+                replacementBus: null,
+                resolvedAt: null
+            };
+            db.breakdowns.unshift(existing);
+            createBreakdownFeedAlert(existing);
+            save();
+        } else {
+            existing.stationaryMinutes = stationaryMinutes;
+            existing.lastGpsUpdateSec = lastGpsUpdateSec;
+            save();
+        }
+
+        return res.json({
+            success: true,
+            anomalyDetected: true,
+            status: existing.status,
+            incident: existing
+        });
+    }
+
+    res.json({
+        success: true,
+        anomalyDetected: false,
+        status: 'RUNNING'
+    });
+});
+
+// Level 2: Driver Reports Breakdown (or upgrades POSSIBLE_BREAKDOWN -> BREAKDOWN)
+app.post('/api/breakdowns/report', (req, res) => {
+    const body = req.body || {};
+    if (!Array.isArray(db.breakdowns)) db.breakdowns = [];
+
+    const busNumber = body.busNumber || body.routeId || '500A';
+    const busId = body.busId || `BUS-${busNumber}`;
+    const routeId = body.routeId || busNumber;
+    const reason = body.reason || 'Tyre puncture';
+
+    let incident = null;
+    if (body.incidentId) {
+        incident = db.breakdowns.find(b => b.id === body.incidentId);
+    }
+    if (!incident) {
+        incident = db.breakdowns.find(
+            b => b.status !== 'RESOLVED' && (b.busId === busId || b.routeId === routeId)
+        );
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (incident) {
+        incident.status = incident.replacementBus ? 'REPLACEMENT_ASSIGNED' : 'BREAKDOWN';
+        incident.detectionLevel = 'DRIVER_REPORTED';
+        incident.reason = reason;
+        incident.confirmedAt = nowIso;
+        incident.driverId = body.driverId || incident.driverId || 'DRV-101';
+        incident.driverName = body.driverName || incident.driverName || 'Assigned Pilot';
+        incident.locationName = body.locationName || incident.locationName || 'Route Corridor';
+        if (body.latitude) incident.latitude = Number(body.latitude);
+        if (body.longitude) incident.longitude = Number(body.longitude);
+        if (body.estimatedRepairTime) incident.estimatedRepairTime = body.estimatedRepairTime;
+    } else {
+        incident = {
+            id: 'INC-' + Date.now().toString(36).toUpperCase().slice(-6),
+            busId,
+            busNumber,
+            routeId,
+            routeName: body.routeName || `Route ${routeId}`,
+            city: body.city || 'Bangalore',
+            driverId: body.driverId || 'DRV-101',
+            driverName: body.driverName || 'Ramesh Kumar',
+            latitude: Number(body.latitude ?? 12.9177),
+            longitude: Number(body.longitude ?? 77.6238),
+            locationName: body.locationName || 'Silk Board Road',
+            status: 'BREAKDOWN',
+            detectionLevel: 'DRIVER_REPORTED',
+            reason,
+            stationaryMinutes: Number(body.stationaryMinutes ?? 1),
+            lastGpsUpdateSec: 3,
+            reportedAt: nowIso,
+            confirmedAt: nowIso,
+            estimatedRepairTime: body.estimatedRepairTime || '40 mins',
+            replacementBus: null,
+            resolvedAt: null
+        };
+        db.breakdowns.unshift(incident);
+    }
+
+    createBreakdownFeedAlert(incident);
+    save();
+
+    res.status(201).json({
+        success: true,
+        message: `Breakdown confirmed for Bus ${incident.busNumber} (${incident.reason}). Passengers & Admin alerted.`,
+        incident
+    });
+});
+
+// Dispatcher / Admin Confirms a POSSIBLE_BREAKDOWN -> BREAKDOWN
+app.put('/api/breakdowns/:id/confirm', (req, res) => {
+    const { id } = req.params;
+    const body = req.body || {};
+    const incident = (db.breakdowns || []).find(b => b.id === id);
+    if (!incident) return res.status(404).json({ success: false, error: 'Breakdown incident not found' });
+
+    incident.status = incident.replacementBus ? 'REPLACEMENT_ASSIGNED' : 'BREAKDOWN';
+    incident.detectionLevel = 'DISPATCHER_VERIFIED';
+    incident.reason = body.reason || incident.reason || 'Mechanical issue';
+    incident.estimatedRepairTime = body.estimatedRepairTime || incident.estimatedRepairTime || '45 mins';
+    incident.confirmedAt = new Date().toISOString();
+
+    createBreakdownFeedAlert(incident);
+    save();
+
+    res.json({ success: true, message: 'Breakdown verified by dispatcher.', incident });
+});
+
+// Level 3: Dispatcher Assigns Replacement Bus
+app.post('/api/breakdowns/:id/replacement', (req, res) => {
+    const { id } = req.params;
+    const body = req.body || {};
+    const incident = (db.breakdowns || []).find(b => b.id === id);
+    if (!incident) return res.status(404).json({ success: false, error: 'Breakdown incident not found' });
+
+    const repNum = body.replacementBusNumber || '512B';
+    const repId = body.replacementBusId || `KA-01-F-${repNum}`;
+    const etaMinutes = Number(body.etaMinutes ?? 12);
+    const pickupStop = body.pickupStop || incident.locationName || 'Nearest Transit Stop';
+
+    incident.replacementBus = {
+        busId: repId,
+        busNumber: repNum,
+        etaMinutes,
+        pickupStop,
+        latitude: Number(body.latitude ?? (incident.latitude - 0.008)),
+        longitude: Number(body.longitude ?? (incident.longitude - 0.009)),
+        assignedAt: new Date().toISOString(),
+        status: 'EN_ROUTE'
+    };
+    incident.status = 'REPLACEMENT_ASSIGNED';
+    if (!incident.confirmedAt) incident.confirmedAt = new Date().toISOString();
+
+    createBreakdownFeedAlert(incident);
+    save();
+
+    res.json({
+        success: true,
+        message: `Replacement Bus ${repNum} assigned (ETA: ${etaMinutes} mins at ${pickupStop}).`,
+        incident
+    });
+});
+
+// Resolve Breakdown Incident
+app.put('/api/breakdowns/:id/resolve', (req, res) => {
+    const { id } = req.params;
+    const incident = (db.breakdowns || []).find(b => b.id === id);
+    if (!incident) return res.status(404).json({ success: false, error: 'Breakdown incident not found' });
+
+    incident.status = 'RESOLVED';
+    incident.resolvedAt = new Date().toISOString();
+
+    // Update linked alert to resolved
+    if (Array.isArray(db.alerts)) {
+        const alertIdx = db.alerts.findIndex(a => a.incidentId === id || a.id === `ALT-INC-${id}`);
+        if (alertIdx >= 0) {
+            db.alerts[alertIdx].type = 'info';
+            db.alerts[alertIdx].severity = 'success';
+            db.alerts[alertIdx].status = 'RESOLVED';
+            db.alerts[alertIdx].title = `✅ Service Restored: Bus ${incident.busNumber} (${incident.routeName || incident.routeId})`;
+            db.alerts[alertIdx].message = `Breakdown cleared at ${incident.locationName}. Normal corridor operations resumed.`;
+        }
+    }
+
+    save();
+    res.json({ success: true, message: 'Breakdown incident marked as resolved.', incident });
+});
+
+// Delete Breakdown Record
+app.delete('/api/breakdowns/:id', (req, res) => {
+    const { id } = req.params;
+    if (!Array.isArray(db.breakdowns)) db.breakdowns = [];
+    db.breakdowns = db.breakdowns.filter(b => b.id !== id);
+    if (Array.isArray(db.alerts)) {
+        db.alerts = db.alerts.filter(a => a.incidentId !== id && a.id !== `ALT-INC-${id}`);
+    }
+    save();
+    res.json({ success: true, message: 'Breakdown record removed.' });
 });
 
 // ============================================================================

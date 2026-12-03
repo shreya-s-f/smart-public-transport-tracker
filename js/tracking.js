@@ -165,6 +165,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let routeLine = null;
     let stopMarkers = [];
     let busMarker = null;
+    let replacementMarker = null;
+    let activeIncident = null;
+    let replacementWaypointIdx = 0;
     let simulationTimer = null;
     let isPlaying = true;
     let simSpeedMultiplier = 1;
@@ -239,6 +242,10 @@ document.addEventListener('DOMContentLoaded', () => {
         stopMarkers.forEach(m => map.removeLayer(m));
         stopMarkers = [];
         if (busMarker) map.removeLayer(busMarker);
+        if (replacementMarker) {
+            map.removeLayer(replacementMarker);
+            replacementMarker = null;
+        }
 
         // Update Top Bar
         if (titleEl) titleEl.textContent = `Route ${route.id} Live Tracking`;
@@ -324,6 +331,91 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Start Live Movement
         startSimulationTimer();
+
+        // Sync Smart Breakdown Detection & Replacement Bus state
+        syncRouteBreakdownState(route);
+    }
+
+    async function syncRouteBreakdownState(route) {
+        const bannerEl = document.getElementById('tracking-breakdown-banner');
+        if (!window.TransitBreakdownEngine) return;
+
+        const incidents = await window.TransitBreakdownEngine.fetchBreakdowns({
+            city: currentCity,
+            activeOnly: true
+        });
+
+        // Match incident for this route, or if tracking a replacement bus (?replacement=512B)
+        const repParam = urlParams.get('replacement');
+        let matched = incidents.find(inc =>
+            (inc.routeId && inc.routeId.toLowerCase() === route.id.toLowerCase()) ||
+            (inc.busNumber && inc.busNumber.toLowerCase() === route.id.toLowerCase()) ||
+            (repParam && inc.replacementBus && inc.replacementBus.busNumber.toLowerCase() === repParam.toLowerCase())
+        );
+
+        // If none on this specific route, still show city-wide active breakdown banner if user came via link
+        const displayIncidents = matched ? [matched] : incidents.slice(0, 1);
+        if (bannerEl) {
+            bannerEl.innerHTML = displayIncidents.map(inc => window.TransitBreakdownEngine.renderBreakdownAlertCard(inc)).join('');
+        }
+
+        activeIncident = matched || null;
+
+        if (activeIncident && busMarker && waypoints.length > 0) {
+            const isPossible = activeIncident.status === 'POSSIBLE_BREAKDOWN';
+            isPlaying = false;
+            if (playPauseBtn) playPauseBtn.innerHTML = '<i class="fa-solid fa-play"></i> Resume';
+            if (speedVal) speedVal.textContent = '0 km/h';
+
+            const statusBadge = document.getElementById('telemetry-vehicle-status');
+            if (statusBadge) {
+                statusBadge.className = isPossible ? 'route-status status-delayed' : 'route-status';
+                statusBadge.style.background = isPossible ? 'rgba(245, 158, 11, 0.2)' : 'rgba(239, 68, 68, 0.2)';
+                statusBadge.style.color = isPossible ? '#FBBF24' : '#F87171';
+                statusBadge.textContent = isPossible ? '⚠️ Possible Breakdown' : '🔴 BREAKDOWN';
+            }
+
+            // Place breakdown marker at midpoint or incident waypoint
+            const breakdownPtIdx = Math.min(Math.floor(waypoints.length * 0.45), waypoints.length - 1);
+            const breakdownPt = waypoints[breakdownPtIdx] || waypoints[0];
+            currentWaypointIdx = breakdownPtIdx;
+
+            const iconColor = isPossible ? '#F59E0B' : '#EF4444';
+            const iconHtml = isPossible
+                ? `<div style="background-color: ${iconColor}; color: white; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid white; box-shadow: 0 0 18px ${iconColor}; font-size: 17px;"><i class="fa-solid fa-triangle-exclamation"></i></div>`
+                : `<div style="background-color: ${iconColor}; color: white; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid white; box-shadow: 0 0 18px ${iconColor}; font-size: 17px;"><i class="fa-solid fa-wrench"></i></div>`;
+
+            busMarker.setIcon(L.divIcon({
+                className: 'custom-bus-breakdown-icon',
+                html: iconHtml,
+                iconSize: [40, 40],
+                iconAnchor: [20, 20]
+            }));
+            busMarker.setLatLng(breakdownPt);
+            busMarker.bindPopup(
+                isPossible
+                    ? `<strong>⚠️ Bus ${activeIncident.busNumber} • Possible Breakdown</strong><br>Stationary ${activeIncident.stationaryMinutes || 6} mins at ${activeIncident.locationName}<br>Speed: 0 km/h`
+                    : `<strong>🔴 Bus ${activeIncident.busNumber} • BREAKDOWN</strong><br>Reason: ${activeIncident.reason}<br>Location: ${activeIncident.locationName}`
+            ).openPopup();
+
+            // Spawn Replacement Bus Marker (🟢 Replacement) if assigned
+            if (activeIncident.replacementBus && activeIncident.replacementBus.busNumber) {
+                replacementWaypointIdx = Math.max(0, Math.floor(breakdownPtIdx * 0.25));
+                const repPt = waypoints[replacementWaypointIdx] || waypoints[0];
+                const repIcon = L.divIcon({
+                    className: 'custom-replacement-bus-icon',
+                    html: '<div style="background-color: #10B981; color: white; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 3px solid white; box-shadow: 0 0 18px rgba(16,185,129,0.85); font-size: 17px;"><i class="fa-solid fa-bus"></i></div>',
+                    iconSize: [40, 40],
+                    iconAnchor: [20, 20]
+                });
+
+                if (replacementMarker) map.removeLayer(replacementMarker);
+                replacementMarker = L.marker(repPt, { icon: repIcon }).addTo(map);
+                replacementMarker.bindPopup(
+                    `<strong>🟢 Bus ${activeIncident.replacementBus.busNumber} • Replacement Bus</strong><br>ETA: ${activeIncident.replacementBus.etaMinutes} mins<br>Pickup: ${activeIncident.replacementBus.pickupStop || activeIncident.locationName}`
+                );
+            }
+        }
     }
 
     // --- Timeline Renderer ---
@@ -608,6 +700,97 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Initial load
     initRouteTracking(currentRoute);
+
+    // Animate Replacement Bus Marker toward Breakdown Pickup Point
+    setInterval(() => {
+        if (replacementMarker && activeIncident && activeIncident.replacementBus && waypoints.length > 0) {
+            const targetIdx = Math.min(Math.floor(waypoints.length * 0.45), waypoints.length - 1);
+            if (replacementWaypointIdx < targetIdx) {
+                replacementWaypointIdx++;
+                replacementMarker.setLatLng(waypoints[replacementWaypointIdx]);
+            }
+        }
+    }, 1800);
+
+    // Level 1: Simulate 5-Min GPS Stationary Stop -> POSSIBLE_BREAKDOWN
+    const abnormalStopBtn = document.getElementById('sim-abnormal-stop-btn');
+    if (abnormalStopBtn) {
+        abnormalStopBtn.addEventListener('click', async () => {
+            if (!window.TransitBreakdownEngine) return;
+            const pt = waypoints[currentWaypointIdx] || cityBaseCoords;
+            const stopsList = currentRoute.stops || ['Route Corridor'];
+            const approxStop = stopsList[Math.min(Math.floor((currentWaypointIdx / (waypoints.length || 1)) * stopsList.length), stopsList.length - 1)] || 'Route Corridor';
+
+            abnormalStopBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Detecting...';
+            const res = await window.TransitBreakdownEngine.sendTelemetryPing({
+                busId: `BUS-${currentRoute.id}`,
+                busNumber: currentRoute.id,
+                routeId: currentRoute.id,
+                routeName: currentRoute.name,
+                city: currentCity,
+                latitude: pt[0],
+                longitude: pt[1],
+                locationName: approxStop,
+                speedKmh: 0,
+                stationarySeconds: 360,
+                lastGpsUpdateSec: 12
+            });
+            abnormalStopBtn.innerHTML = '<i class="fa-solid fa-stopwatch"></i> Simulate 5m GPS Stop';
+            if (res && res.anomalyDetected) {
+                if (typeof showSptToast === 'function') {
+                    showSptToast(`⚠️ GPS Anomaly: Bus ${currentRoute.id} stationary > 5 mins! Possible Breakdown flagged.`, 'warning');
+                }
+                await syncRouteBreakdownState(currentRoute);
+            }
+        });
+    }
+
+    // Level 2: Driver Breakdown Console Modal
+    const drvReportBtn = document.getElementById('driver-report-breakdown-btn');
+    const drvModal = document.getElementById('driver-breakdown-modal');
+    const drvForm = document.getElementById('driver-breakdown-form');
+    if (drvReportBtn && drvModal) {
+        drvReportBtn.addEventListener('click', () => {
+            const label = document.getElementById('drv-modal-bus-label');
+            if (label) label.textContent = `Bus ${currentRoute.id} (${currentRoute.name})`;
+            const locInput = document.getElementById('drv-breakdown-location');
+            const stopsList = currentRoute.stops || ['Silk Board Road'];
+            const approxStop = stopsList[Math.min(Math.floor((currentWaypointIdx / (waypoints.length || 1)) * stopsList.length), stopsList.length - 1)] || stopsList[0];
+            if (locInput && approxStop) locInput.value = approxStop;
+            drvModal.classList.add('active');
+        });
+    }
+    if (drvForm) {
+        drvForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!window.TransitBreakdownEngine) return;
+            const reasonEl = drvForm.querySelector('input[name="breakdown-reason"]:checked');
+            const reason = reasonEl ? reasonEl.value : 'Tyre puncture';
+            const locationName = document.getElementById('drv-breakdown-location')?.value.trim() || 'Route Corridor';
+            const estimatedRepairTime = document.getElementById('drv-breakdown-eta')?.value || '45 mins';
+            const pt = waypoints[currentWaypointIdx] || cityBaseCoords;
+
+            await window.TransitBreakdownEngine.reportBreakdown({
+                incidentId: activeIncident ? activeIncident.id : undefined,
+                busId: `BUS-${currentRoute.id}`,
+                busNumber: currentRoute.id,
+                routeId: currentRoute.id,
+                routeName: currentRoute.name,
+                city: currentCity,
+                latitude: pt[0],
+                longitude: pt[1],
+                locationName,
+                reason,
+                estimatedRepairTime
+            });
+
+            if (drvModal) drvModal.classList.remove('active');
+            if (typeof showSptToast === 'function') {
+                showSptToast(`🚨 Breakdown Reported: Bus ${currentRoute.id} (${reason}). Passengers & Admin notified!`, 'error');
+            }
+            await syncRouteBreakdownState(currentRoute);
+        });
+    }
 
     window.addEventListener('beforeunload', () => {
         if (simulationTimer) clearInterval(simulationTimer);
