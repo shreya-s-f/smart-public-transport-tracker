@@ -276,10 +276,13 @@
         <!-- VIEW 1: SIGN IN FORM                      -->
         <!-- ========================================== -->
         <div id="view-signin">
-            <!-- Role Selector: Passenger vs Admin Portal -->
+            <!-- Role Selector: Passenger vs Bus Staff vs Admin -->
             <div class="role-pill-bar">
                 <button type="button" id="role-pill-passenger" class="role-pill active" onclick="selectRole('passenger')">
                     <i class="fa-solid fa-user"></i> Passenger
+                </button>
+                <button type="button" id="role-pill-staff" class="role-pill" onclick="selectRole('staff')">
+                    <i class="fa-solid fa-bus-simple"></i> Bus Staff
                 </button>
                 <button type="button" id="role-pill-admin" class="role-pill" onclick="selectRole('admin')">
                     <i class="fa-solid fa-user-shield"></i> Admin
@@ -320,16 +323,22 @@
                 </button>
             </form>
 
-            <!-- Quick Demo Fill -->
+            <!-- Quick Demo Fill & Bus Staff Signup -->
             <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.1); text-align: center;">
                 <span style="font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 0.6rem;">Fast Demo Credentials:</span>
-                <div style="display: flex; gap: 0.6rem; justify-content: center;">
-                    <button type="button" onclick="fillDemo('passenger')" style="flex: 1; padding: 0.45rem 0.6rem; font-size: 0.78rem; background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; cursor: pointer; transition: all 0.2s;">
-                        <i class="fa-solid fa-user"></i> Demo Passenger
+                <div style="display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap;">
+                    <button type="button" onclick="fillDemo('passenger')" style="flex: 1; padding: 0.45rem 0.5rem; font-size: 0.76rem; background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px; cursor: pointer;">
+                        <i class="fa-solid fa-user"></i> Passenger
                     </button>
-                    <button type="button" onclick="fillDemo('admin')" style="flex: 1; padding: 0.45rem 0.6rem; font-size: 0.78rem; background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; cursor: pointer; transition: all 0.2s;">
-                        <i class="fa-solid fa-shield-halved"></i> Demo Admin
+                    <button type="button" onclick="fillDemo('staff')" style="flex: 1; padding: 0.45rem 0.5rem; font-size: 0.76rem; background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; cursor: pointer;">
+                        <i class="fa-solid fa-bus-simple"></i> Bus Staff
                     </button>
+                    <button type="button" onclick="fillDemo('admin')" style="flex: 1; padding: 0.45rem 0.5rem; font-size: 0.76rem; background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 8px; cursor: pointer;">
+                        <i class="fa-solid fa-shield-halved"></i> Admin
+                    </button>
+                </div>
+                <div style="margin-top: 0.85rem; font-size: 0.8rem; color: #94a3b8;">
+                    Driver or Conductor? <a href="staff-signup.html" style="color: #38bdf8; font-weight: 600; text-decoration: none;">Register Bus Staff Account &rarr;</a>
                 </div>
             </div>
         </div>
@@ -528,14 +537,27 @@
             const submitBtn = document.getElementById('signin-submit-btn');
             const methodBar = document.getElementById('signin-method-bar');
 
-            [passPill, adminPill].forEach(p => { if (p) p.classList.remove('active'); });
+            const passPill = document.getElementById('role-pill-passenger');
+            const staffPill = document.getElementById('role-pill-staff');
+            const adminPill = document.getElementById('role-pill-admin');
+
+            [passPill, staffPill, adminPill].forEach(p => { if (p) p.classList.remove('active'); });
 
             if (role === 'admin') {
                 if (adminPill) adminPill.classList.add('active');
-                emailInput.value = "admin@transit";
+                emailInput.value = "admin@transit.in";
                 passInput.value = "admin123";
                 submitBtn.innerHTML = 'Sign In as Fleet Admin <i class="fa-solid fa-shield-halved"></i>';
                 submitBtn.style.background = 'var(--warning-color)';
+                methodBar.style.display = 'none';
+                toggleSigninMethod('password');
+            } else if (role === 'staff' || role === 'BUS_STAFF') {
+                currentRole = 'staff';
+                if (staffPill) staffPill.classList.add('active');
+                emailInput.value = "rahul.driver@transit.in";
+                passInput.value = "staff123";
+                submitBtn.innerHTML = 'Sign In as Bus Staff <i class="fa-solid fa-bus-simple"></i>';
+                submitBtn.style.background = '#10b981';
                 methodBar.style.display = 'none';
                 toggleSigninMethod('password');
             } else {
@@ -576,8 +598,13 @@
             if (type === 'admin') {
                 switchAuthMode('signin');
                 selectRole('admin');
-                document.getElementById('signin-email').value = 'admin@transit';
+                document.getElementById('signin-email').value = 'admin@transit.in';
                 document.getElementById('signin-password').value = 'admin123';
+            } else if (type === 'staff') {
+                switchAuthMode('signin');
+                selectRole('staff');
+                document.getElementById('signin-email').value = 'rahul.driver@transit.in';
+                document.getElementById('signin-password').value = 'staff123';
             } else {
                 switchAuthMode('signin');
                 selectRole('passenger');
@@ -603,28 +630,78 @@
         }
 
         // ==============================================
-        // SIGN IN SUBMISSION
+        // SIGN IN SUBMISSION (PASSENGER, BUS_STAFF, ADMIN)
         // ==============================================
-        document.getElementById('signin-form').addEventListener('submit', (e) => {
+        function getAuthApiBase() {
+            if (window.TransitBackendAPI && typeof TransitBackendAPI.getBaseUrl === 'function') {
+                return TransitBackendAPI.getBaseUrl();
+            }
+            if (window.location.protocol === 'file:' || (window.location.port && window.location.port !== '5000')) {
+                return 'http://localhost:5000';
+            }
+            return '';
+        }
+
+        document.getElementById('signin-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const email = document.getElementById('signin-email').value.trim();
             const password = document.getElementById('signin-password').value.trim();
 
             // Admin Logic
-    
             if (currentRole === 'admin') {
-                if (email === 'admin@transit' && password === 'admin123') {
-                    loginSuccess({
-                        name: 'System Admin',
-                        email: 'admin@transit',
-                        role: 'admin',
-                        city: 'Delhi',
-                        emailVerified: true
+                try {
+                    const res = await fetch(`${getAuthApiBase()}/api/auth/login`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, password, role: 'ADMIN' })
                     });
-                } else {
-                    alert('Invalid Admin credentials! Use demo credentials: admin@transit / admin123');
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        loginSuccess({ ...data.user, role: 'ADMIN', token: data.token, city: 'Delhi' });
+                        return;
+                    } else {
+                        alert(data.error || 'Invalid Admin credentials!');
+                        return;
+                    }
+                } catch (err) {
+                    if ((email === 'admin@transit' || email === 'admin@transit.in') && password === 'admin123') {
+                        loginSuccess({ name: 'System Admin', email, role: 'ADMIN', token: 'ADMIN-LOCAL', city: 'Delhi' });
+                        return;
+                    }
+                    alert('Invalid Admin credentials!');
+                    return;
                 }
-                return;
+            }
+
+            // Bus Staff Logic (Unified DRIVER / CONDUCTOR)
+            if (currentRole === 'staff') {
+                try {
+                    const res = await fetch(`${getAuthApiBase()}/api/auth/login`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, password, role: 'BUS_STAFF' })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        loginSuccess({
+                            name: data.user.fullName,
+                            email: data.user.email,
+                            phone: data.user.phone,
+                            city: data.user.city || 'Bangalore',
+                            role: 'BUS_STAFF',
+                            staffType: data.user.staffType,
+                            staffStatus: data.user.status,
+                            token: data.token
+                        });
+                        return;
+                    } else {
+                        alert(data.error || 'Bus Staff login failed.');
+                        return;
+                    }
+                } catch (err) {
+                    alert('Unable to reach Transit.IN server for Bus Staff verification.');
+                    return;
+                }
             }
 
             // Passenger Logic
@@ -632,43 +709,39 @@
             const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
 
             if (currentSigninMethod === 'otp') {
-                // Email OTP Login
                 if (!email || !email.includes('@')) {
                     alert('Please enter a valid email address to receive your OTP.');
                     return;
                 }
-                
-                // Existing user or new quick-access commuter
                 const authTarget = user || {
                     name: email.split('@')[0].charAt(0).toUpperCase() + email.split('@')[0].slice(1),
                     email: email,
                     phone: '+91 98765 43210',
                     city: 'Delhi',
-                    role: 'passenger',
+                    role: 'PASSENGER',
                     emailVerified: true
                 };
-
                 startOtpVerification(authTarget, 'signin');
             } else {
-                // Password Login
-                if (user) {
-                    if (user.password === password) {
-                        loginSuccess(user);
-                    } else {
-                        alert('Incorrect password. Please try again or use Email OTP Login.');
-                    }
-                } else if (email === 'shreya@gmail.com' && password === '123456') {
-                    // Fallback demo user
-                    loginSuccess({
-                        name: 'Shreya',
-                        email: 'shreya@gmail.com',
-                        phone: '+91 98765 43210',
-                        city: 'Delhi',
-                        role: 'passenger',
-                        emailVerified: true
+                try {
+                    const res = await fetch(`${getAuthApiBase()}/api/auth/login`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, password, role: 'PASSENGER' })
                     });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        loginSuccess({ ...data.user, role: 'PASSENGER', token: data.token });
+                        return;
+                    }
+                } catch (err) {}
+
+                if (user && user.password === password) {
+                    loginSuccess({ ...user, role: 'PASSENGER', token: 'PASSENGER-LOCAL' });
+                } else if (email === 'shreya@gmail.com' && password === '123456') {
+                    loginSuccess({ name: 'Shreya', email, phone: '+91 98765 43210', city: 'Delhi', role: 'PASSENGER', token: 'PASSENGER-DEMO' });
                 } else {
-                    alert('No account found with this email. Please check your credentials or click Sign Up!');
+                    alert('Invalid credentials. Please check your email and password or Sign Up!');
                 }
             }
         });
@@ -890,11 +963,15 @@
         // SUCCESSFUL LOGIN SESSION HANDLER
         // ==============================================
         function loginSuccess(user) {
+            const normalizedRole = (user.role || 'PASSENGER').toUpperCase();
             localStorage.removeItem('spt-has-logged-out');
             localStorage.setItem('spt-authenticated', 'true');
-            localStorage.setItem('spt-user-role', user.role || 'passenger');
-            localStorage.setItem('spt-profile-name', user.name);
+            localStorage.setItem('spt-user-role', normalizedRole);
+            localStorage.setItem('spt-profile-name', user.name || 'Commuter');
             localStorage.setItem('spt-city', user.city || 'Delhi');
+            if (user.token) localStorage.setItem('spt-auth-token', user.token);
+            if (user.staffStatus) localStorage.setItem('spt-staff-status', user.staffStatus);
+            if (user.staffType) localStorage.setItem('spt-staff-type', user.staffType);
 
             // ── ONBOARDING TOUR: Mark as new user only on fresh signup ──
             if (pendingAuthUser && pendingAuthUser.origin === 'signup') {
@@ -928,8 +1005,11 @@
             document.body.style.transition = 'opacity 0.4s ease';
 
             setTimeout(() => {
-                if (user.role === 'admin') {
+                const r = (user.role || '').toUpperCase();
+                if (r === 'ADMIN') {
                     window.location.href = 'admin.html';
+                } else if (r === 'BUS_STAFF') {
+                    window.location.href = 'staff-dashboard.html';
                 } else {
                     window.location.href = 'index.html';
                 }

@@ -359,6 +359,9 @@
             <button id="tab-breakdowns" class="admin-tab-btn" onclick="switchAdminTab('breakdowns')" style="border-color: rgba(245, 158, 11, 0.45); color: #FBBF24;">
                 <i class="fa-solid fa-bus-simple"></i> Breakdowns &amp; Dispatch (<span id="tab-breakdowns-count">0</span>)
             </button>
+            <button id="tab-staff" class="admin-tab-btn" onclick="switchAdminTab('staff')" style="border-color: rgba(16, 185, 129, 0.45); color: #34D399;">
+                <i class="fa-solid fa-id-card-clip"></i> Bus Staff Management (<span id="tab-staff-count">0</span>)
+            </button>
         </div>
 
         <!-- TAB 1: FLEET & ROUTE MANAGEMENT -->
@@ -794,7 +797,66 @@
                 </table>
             </div>
         </div>
+        <!-- TAB 11: BUS STAFF MANAGEMENT (APPROVAL & BUS ASSIGNMENT) -->
+        <div id="section-staff" class="glass-panel" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <h2 style="margin: 0 0 0.25rem 0; font-size: 1.35rem; color: #FFFFFF;"><i class="fa-solid fa-id-card-clip" style="color: #34D399;"></i> Bus Staff Management (Drivers &amp; Conductors)</h2>
+                    <p style="color: var(--text-muted); font-size: 0.88rem; margin: 0;">Approve pending Bus Staff registrations, manage status, and assign buses, routes, and shifts.</p>
+                </div>
+                <button class="sim-btn" onclick="renderStaffManagementTable()">
+                    <i class="fa-solid fa-arrows-rotate"></i> Refresh Staff
+                </button>
+            </div>
+            <div style="overflow-x: auto;">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Employee ID</th>
+                            <th>Staff Name</th>
+                            <th>Type</th>
+                            <th>Assigned Bus &amp; Route</th>
+                            <th>Shift</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="staff-management-tbody">
+                        <tr><td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-muted);">Loading Bus Staff roster...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </main>
+
+    <!-- Modal: Assign Bus / Route / Shift to Bus Staff -->
+    <div id="assign-staff-modal" class="modal-overlay">
+        <div class="modal-box animate-fade-in-up" style="max-width: 460px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem; border-bottom: 1px solid var(--card-border); padding-bottom: 0.8rem;">
+                <h3 style="margin: 0; color: #38BDF8; font-family: var(--font-heading);"><i class="fa-solid fa-bus"></i> Assign Bus &amp; Shift</h3>
+                <button type="button" onclick="closeModal('assign-staff-modal')" style="background: none; border: none; font-size: 1.2rem; color: var(--text-secondary); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="submitStaffAssignment(event); return false;">
+                <input type="hidden" id="assign-staff-id">
+                <div style="margin-bottom: 0.9rem;">
+                    <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.35rem; font-weight: 600;">Assigned Bus Number</label>
+                    <input type="text" id="assign-bus-input" class="search-input" style="width: 100%; box-sizing: border-box;" placeholder="e.g. KA-01-AB-1234" required>
+                </div>
+                <div style="margin-bottom: 0.9rem;">
+                    <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.35rem; font-weight: 600;">Assigned Route</label>
+                    <input type="text" id="assign-route-input" class="search-input" style="width: 100%; box-sizing: border-box;" placeholder="e.g. 500A" required>
+                </div>
+                <div style="margin-bottom: 1.3rem;">
+                    <label style="display: block; font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.35rem; font-weight: 600;">Shift Window</label>
+                    <input type="text" id="assign-shift-input" class="search-input" style="width: 100%; box-sizing: border-box;" value="6:00 AM – 2:00 PM" required>
+                </div>
+                <div style="display: flex; gap: 0.8rem; justify-content: flex-end;">
+                    <button type="button" onclick="closeModal('assign-staff-modal')" class="sim-btn" style="padding: 0.6rem 1.1rem;">Cancel</button>
+                    <button type="submit" class="btn-primary-gradient" style="padding: 0.6rem 1.3rem;">Save Assignment</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <!-- Modal: Assign Replacement Bus -->
     <div id="replacement-bus-modal" class="modal-overlay">

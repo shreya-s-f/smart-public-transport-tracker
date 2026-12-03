@@ -114,7 +114,7 @@ function switchAdminTab(tab) {
     const targetBtn = document.getElementById(`tab-${tab}`);
     if (targetBtn) targetBtn.classList.add('active');
 
-    const sections = ['buses', 'drivers', 'maintenance', 'complaints', 'lostfound', 'cities', 'subscribers', 'passengers', 'emergencies', 'breakdowns'];
+    const sections = ['buses', 'drivers', 'maintenance', 'complaints', 'lostfound', 'cities', 'subscribers', 'passengers', 'emergencies', 'breakdowns', 'staff'];
     sections.forEach(s => {
         const el = document.getElementById(`section-${s}`);
         if (el) el.style.display = (s === tab ? 'block' : 'none');
@@ -130,6 +130,7 @@ function switchAdminTab(tab) {
     if (tab === 'passengers') renderAdminPassengers();
     if (tab === 'emergencies') renderEmergenciesTable();
     if (tab === 'breakdowns') renderBreakdownsTable();
+    if (tab === 'staff') renderStaffManagementTable();
 
     loadAdminOverviewStats();
 }
@@ -147,6 +148,7 @@ async function renderAllAdminData() {
     await renderAdminPassengers();
     await renderEmergenciesTable();
     await renderBreakdownsTable();
+    await renderStaffManagementTable();
 }
 
 // --- LIVE OVERVIEW KPI METRICS ---
@@ -1758,6 +1760,7 @@ async function renderBreakdownsTable() {
                 <td>${statusBadge}</td>
                 <td>
                     <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                        ${!isResolved && !b.acknowledgedAt ? `<button class="sim-btn" style="padding: 0.3rem 0.6rem; font-size: 0.76rem; color: #A78BFA; border-color: rgba(167,139,250,0.4);" onclick="acknowledgeBreakdownAdmin('${b.id}')"><i class="fa-solid fa-eye"></i> Acknowledge</button>` : ''}
                         ${isPossible ? `<button class="sim-btn" style="padding: 0.3rem 0.6rem; font-size: 0.76rem; color: #FBBF24; border-color: rgba(245,158,11,0.4);" onclick="confirmBreakdownAdmin('${b.id}')"><i class="fa-solid fa-check"></i> Verify</button>` : ''}
                         ${!isResolved ? `<button class="sim-btn" style="padding: 0.3rem 0.6rem; font-size: 0.76rem; color: #34D399; border-color: rgba(16,185,129,0.4);" onclick="openReplacementModal('${b.id}', '${(b.locationName || '').replace(/'/g, "\\'")}')"><i class="fa-solid fa-bus"></i> Assign Bus</button>` : ''}
                         ${!isResolved ? `<button class="sim-btn" style="padding: 0.3rem 0.6rem; font-size: 0.76rem; color: #38BDF8;" onclick="resolveBreakdownAdmin('${b.id}')"><i class="fa-solid fa-circle-check"></i> Resolve</button>` : ''}
@@ -1773,6 +1776,7 @@ async function confirmBreakdownAdmin(id) {
     await window.TransitBreakdownEngine.confirmBreakdown(id, 'Mechanical issue (Verified by Dispatcher)', '45 mins');
     showAdminToast(`Incident ${id} verified as CONFIRMED BREAKDOWN. Passengers alerted.`);
     await renderBreakdownsTable();
+    await renderStaffManagementTable();
 }
 
 function openReplacementModal(id, defaultPickup) {
@@ -1798,6 +1802,7 @@ async function submitReplacementBus(e) {
     closeModal('replacement-bus-modal');
     showAdminToast(`Replacement Bus ${replacementBusNumber} dispatched (ETA: ${etaMinutes}m)!`);
     await renderBreakdownsTable();
+    await renderStaffManagementTable();
 }
 
 async function resolveBreakdownAdmin(id) {
@@ -1805,6 +1810,7 @@ async function resolveBreakdownAdmin(id) {
     await window.TransitBreakdownEngine.resolveBreakdown(id);
     showAdminToast(`Breakdown ${id} marked RESOLVED. Service restored.`);
     await renderBreakdownsTable();
+    await renderStaffManagementTable();
 }
 
 async function simulateGpsAnomalyAdmin() {
@@ -1834,6 +1840,125 @@ window.openReplacementModal = openReplacementModal;
 window.submitReplacementBus = submitReplacementBus;
 window.resolveBreakdownAdmin = resolveBreakdownAdmin;
 window.simulateGpsAnomalyAdmin = simulateGpsAnomalyAdmin;
+
+async function acknowledgeBreakdownAdmin(id) {
+    const headers = window.TransitAuth ? window.TransitAuth.getAuthHeaders() : {};
+    try {
+        const res = await fetch(`${API_BASE}/api/breakdowns/${encodeURIComponent(id)}/acknowledge`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', ...headers }
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            showAdminToast(`Incident ${id} acknowledged.`);
+            await renderBreakdownsTable();
+        } else {
+            showAdminToast(data.error || 'Failed to acknowledge incident.');
+        }
+    } catch (e) {
+        showAdminToast('Error acknowledging incident.');
+    }
+}
+window.acknowledgeBreakdownAdmin = acknowledgeBreakdownAdmin;
+
+// ============================================================================
+// BUS STAFF MANAGEMENT (APPROVAL, STATUS & BUS/ROUTE/SHIFT ASSIGNMENT)
+// ============================================================================
+async function renderStaffManagementTable() {
+    const tbody = document.getElementById('staff-management-tbody');
+    const countBadge = document.getElementById('tab-staff-count');
+    if (!tbody) return;
+
+    const headers = window.TransitAuth ? window.TransitAuth.getAuthHeaders() : {};
+    try {
+        const res = await fetch(`${API_BASE}/api/admin/staff`, { headers });
+        const data = await res.json();
+        const staffList = (data && data.success && Array.isArray(data.data)) ? data.data : [];
+        const pendingCount = staffList.filter(s => s.status === 'PENDING').length;
+        if (countBadge) countBadge.textContent = pendingCount;
+
+        if (!staffList.length) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-muted);">No Bus Staff accounts registered yet.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = staffList.map(s => {
+            const stColor = s.status === 'APPROVED' ? '#34D399' : s.status === 'PENDING' ? '#FBBF24' : '#F87171';
+            const stBg = s.status === 'APPROVED' ? 'rgba(16,185,129,0.16)' : s.status === 'PENDING' ? 'rgba(245,158,11,0.18)' : 'rgba(239,68,68,0.18)';
+
+            return `
+                <tr>
+                    <td><strong style="color:#38BDF8; font-family:monospace;">${s.employeeId}</strong></td>
+                    <td>
+                        <strong>${s.fullName}</strong>
+                        <div style="font-size:0.76rem; color:var(--text-muted);">${s.email} &bull; ${s.phone}</div>
+                    </td>
+                    <td><span class="badge-pill" style="background:rgba(56,189,248,0.15); color:#38BDF8;">${s.staffType}</span></td>
+                    <td>
+                        <strong>${s.assignedBus || 'Unassigned'}</strong>
+                        <div style="font-size:0.76rem; color:var(--text-muted);">Route: ${s.assignedRoute || '—'}</div>
+                    </td>
+                    <td>${s.shift || '—'}</td>
+                    <td><span class="badge-pill" style="background:${stBg}; color:${stColor};">${s.status}</span></td>
+                    <td>
+                        <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                            ${s.status !== 'APPROVED' ? `<button class="sim-btn" style="padding:0.28rem 0.55rem; font-size:0.75rem; color:#34D399; border-color:rgba(16,185,129,0.4);" onclick="updateStaffStatus('${s.id}','APPROVED')">Approve</button>` : ''}
+                            ${s.status === 'PENDING' ? `<button class="sim-btn" style="padding:0.28rem 0.55rem; font-size:0.75rem; color:#F87171; border-color:rgba(239,68,68,0.4);" onclick="updateStaffStatus('${s.id}','REJECTED')">Reject</button>` : ''}
+                            ${s.status === 'APPROVED' ? `<button class="sim-btn" style="padding:0.28rem 0.55rem; font-size:0.75rem; color:#FBBF24; border-color:rgba(245,158,11,0.4);" onclick="updateStaffStatus('${s.id}','SUSPENDED')">Suspend</button>` : ''}
+                            <button class="sim-btn" style="padding:0.28rem 0.55rem; font-size:0.75rem; color:#38BDF8;" onclick="openAssignStaffModal('${s.id}','${(s.assignedBus||'KA-01-AB-1234').replace(/'/g,"\\'")}','${(s.assignedRoute||'500A').replace(/'/g,"\\'")}','${(s.shift||'6:00 AM – 2:00 PM').replace(/'/g,"\\'")}')">Assign</button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #F87171;">Admin authentication required to manage Bus Staff.</td></tr>`;
+    }
+}
+
+async function updateStaffStatus(id, status) {
+    const headers = window.TransitAuth ? window.TransitAuth.getAuthHeaders() : {};
+    const res = await fetch(`${API_BASE}/api/admin/staff/${encodeURIComponent(id)}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ status })
+    });
+    const data = await res.json();
+    showAdminToast(data.message || data.error || 'Staff status updated.');
+    await renderStaffManagementTable();
+}
+
+function openAssignStaffModal(id, bus, route, shift) {
+    document.getElementById('assign-staff-id').value = id;
+    document.getElementById('assign-bus-input').value = bus;
+    document.getElementById('assign-route-input').value = route;
+    document.getElementById('assign-shift-input').value = shift;
+    openModal('assign-staff-modal');
+}
+
+async function submitStaffAssignment(e) {
+    e.preventDefault();
+    const id = document.getElementById('assign-staff-id').value;
+    const assignedBus = document.getElementById('assign-bus-input').value.trim();
+    const assignedRoute = document.getElementById('assign-route-input').value.trim();
+    const shift = document.getElementById('assign-shift-input').value.trim();
+    const headers = window.TransitAuth ? window.TransitAuth.getAuthHeaders() : {};
+
+    const res = await fetch(`${API_BASE}/api/admin/staff/${encodeURIComponent(id)}/assign`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ assignedBus, assignedRoute, shift })
+    });
+    const data = await res.json();
+    closeModal('assign-staff-modal');
+    showAdminToast(data.message || data.error || 'Bus & shift assigned.');
+    await renderStaffManagementTable();
+}
+
+window.renderStaffManagementTable = renderStaffManagementTable;
+window.updateStaffStatus = updateStaffStatus;
+window.openAssignStaffModal = openAssignStaffModal;
+window.submitStaffAssignment = submitStaffAssignment;
 
 window.openAddRouteModal = openAddRouteModal;
 window.openEditRouteModal = openEditRouteModal;

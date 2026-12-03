@@ -180,20 +180,29 @@
         return { success: true, anomalyDetected: false, status: 'RUNNING' };
     }
 
+    function getAuthHeaders() {
+        if (window.TransitAuth && typeof window.TransitAuth.getAuthHeaders === 'function') {
+            return window.TransitAuth.getAuthHeaders();
+        }
+        const t = localStorage.getItem('spt-auth-token') || '';
+        return t ? { 'Authorization': `Bearer ${t}`, 'X-Transit-Token': t } : {};
+    }
+
     async function reportBreakdown(payload) {
         try {
             const res = await fetch(`${getApiBase()}/api/breakdowns/report`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify(payload)
             });
-            if (res.ok) {
-                const data = await res.json();
-                if (data && data.incident) {
-                    const cache = readLocalCache().filter(b => b.id !== data.incident.id);
-                    cache.unshift(data.incident);
-                    writeLocalCache(cache);
-                }
+            const data = await res.json();
+            if (res.status === 401 || res.status === 403) {
+                return { success: false, error: data.error || 'Unauthorized' };
+            }
+            if (res.ok && data && data.incident) {
+                const cache = readLocalCache().filter(b => b.id !== data.incident.id);
+                cache.unshift(data.incident);
+                writeLocalCache(cache);
                 return data;
             }
         } catch (e) {}
@@ -235,7 +244,7 @@
         try {
             const res = await fetch(`${getApiBase()}/api/breakdowns/${encodeURIComponent(id)}/confirm`, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify({ reason, estimatedRepairTime })
             });
             if (res.ok) {
@@ -266,7 +275,7 @@
         try {
             const res = await fetch(`${getApiBase()}/api/breakdowns/${encodeURIComponent(id)}/replacement`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                 body: JSON.stringify(payload)
             });
             if (res.ok) {
@@ -303,7 +312,7 @@
         try {
             const res = await fetch(`${getApiBase()}/api/breakdowns/${encodeURIComponent(id)}/resolve`, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' }
+                headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }
             });
             if (res.ok) {
                 const data = await res.json();

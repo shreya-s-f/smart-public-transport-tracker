@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transit.IN — Bus Staff Registration</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/style.css?v=8" onerror="this.href='css/style.css?v=8'">
+    <link rel="stylesheet" href="css/style.css?v=8">
+    <script src="js/backend-api.js"></script>
+    <style>
+        body {
+            min-height: 100vh;
+            margin: 0;
+            padding: 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 45%),
+                        radial-gradient(circle at bottom left, rgba(139, 92, 246, 0.14), transparent 45%),
+                        #0b1120;
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+        }
+        .staff-card {
+            width: 100%;
+            max-width: 500px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 20px;
+            padding: 2rem;
+            box-shadow: 0 24px 50px rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(18px);
+        }
+        .field-group { margin-bottom: 1rem; }
+        .field-group label {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 0.35rem;
+        }
+        .field-group input, .field-group select {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 0.72rem 0.9rem;
+            border-radius: 10px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: rgba(2, 6, 23, 0.75);
+            color: #ffffff;
+            font-size: 0.92rem;
+            font-family: inherit;
+        }
+        .staff-type-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+        }
+        .staff-type-option {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.75rem;
+            border-radius: 10px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: rgba(2, 6, 23, 0.6);
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        .staff-type-option input { width: auto; margin: 0; }
+        .alert-box {
+            display: none;
+            padding: 1rem 1.1rem;
+            border-radius: 12px;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+        .alert-box.success {
+            display: block;
+            background: rgba(16, 185, 129, 0.15);
+            border: 1px solid rgba(16, 185, 129, 0.45);
+            color: #6ee7b7;
+        }
+        .alert-box.error {
+            display: block;
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #fca5a5;
+        }
+    </style>
+</head>
+<body>
+    <div class="staff-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem;">
+            <a href="/index.html" style="text-decoration: none; color: #38bdf8; font-weight: 800; font-size: 1.1rem;">
+                <i class="fa-solid fa-bus-simple"></i> TRANSIT.IN <span style="color: #94a3b8; font-weight: 600; font-size: 0.85rem;">BUS STAFF</span>
+            </a>
+            <a href="/login.html?role=BUS_STAFF" style="color: #94a3b8; font-size: 0.84rem; text-decoration: none;">
+                Already approved? Sign In &rarr;
+            </a>
+        </div>
+
+        <h2 style="margin: 0 0 0.35rem 0; font-size: 1.45rem;">Bus Staff Registration</h2>
+        <p style="margin: 0 0 1.3rem 0; font-size: 0.86rem; color: #94a3b8;">
+            Register as a Driver or Conductor. Accounts remain <strong>PENDING APPROVAL</strong> until verified by a Transit Admin.
+        </p>
+
+        <div id="staff-signup-alert" class="alert-box"></div>
+
+        <form id="staff-signup-form">
+            <div class="field-group">
+                <label>Staff Type</label>
+                <div class="staff-type-grid">
+                    <label class="staff-type-option">
+                        <input type="radio" name="staffType" value="DRIVER" checked>
+                        <i class="fa-solid fa-steering-wheel" style="color: #38bdf8;"></i> Driver
+                    </label>
+                    <label class="staff-type-option">
+                        <input type="radio" name="staffType" value="CONDUCTOR">
+                        <i class="fa-solid fa-ticket" style="color: #a78bfa;"></i> Conductor
+                    </label>
+                </div>
+            </div>
+
+            <div class="field-group">
+                <label for="st-fullname">Full Name</label>
+                <input type="text" id="st-fullname" placeholder="e.g. Rahul Sharma" required>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                <div class="field-group">
+                    <label for="st-empid">Employee / Staff ID</label>
+                    <input type="text" id="st-empid" placeholder="e.g. EMP-KA-5012" required>
+                </div>
+                <div class="field-group">
+                    <label for="st-city">Operating City</label>
+                    <select id="st-city">
+                        <option value="Bangalore">Bangalore</option>
+                        <option value="Delhi">Delhi</option>
+                        <option value="Mumbai">Mumbai</option>
+                        <option value="Bagalkot">Bagalkot</option>
+                        <option value="Hyderabad">Hyderabad</option>
+                        <option value="Chennai">Chennai</option>
+                        <option value="Pune">Pune</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                <div class="field-group">
+                    <label for="st-email">Email Address</label>
+                    <input type="email" id="st-email" placeholder="staff@transit.in" required>
+                </div>
+                <div class="field-group">
+                    <label for="st-phone">Phone Number</label>
+                    <input type="tel" id="st-phone" placeholder="+91 98450 00000" required>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                <div class="field-group">
+                    <label for="st-password">Password</label>
+                    <input type="password" id="st-password" minlength="6" placeholder="Min 6 chars" required>
+                </div>
+                <div class="field-group">
+                    <label for="st-confirm">Confirm Password</label>
+                    <input type="password" id="st-confirm" minlength="6" placeholder="Confirm password" required>
+                </div>
+            </div>
+
+            <button type="submit" id="st-submit-btn" style="width: 100%; padding: 0.9rem; border-radius: 12px; border: none; background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); color: #fff; font-weight: 700; font-size: 0.95rem; cursor: pointer; margin-top: 0.4rem;">
+                <i class="fa-solid fa-user-plus"></i> Create Bus Staff Account
+            </button>
+        </form>
+    </div>
+
+    <script>
+        const getApiBase = () => {
+            if (window.TransitBackendAPI && typeof TransitBackendAPI.getBaseUrl === 'function') {
+                return TransitBackendAPI.getBaseUrl();
+            }
+            if (window.location.protocol === 'file:' || (window.location.port && window.location.port !== '5000')) {
+                return 'http://localhost:5000';
+            }
+            return '';
+        };
+
+        document.getElementById('staff-signup-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const alertBox = document.getElementById('staff-signup-alert');
+            alertBox.className = 'alert-box';
+            alertBox.textContent = '';
+
+            const staffType = document.querySelector('input[name="staffType"]:checked')?.value || 'DRIVER';
+            const fullName = document.getElementById('st-fullname').value.trim();
+            const employeeId = document.getElementById('st-empid').value.trim();
+            const city = document.getElementById('st-city').value;
+            const email = document.getElementById('st-email').value.trim();
+            const phone = document.getElementById('st-phone').value.trim();
+            const password = document.getElementById('st-password').value;
+            const confirmPassword = document.getElementById('st-confirm').value;
+
+            if (password !== confirmPassword) {
+                alertBox.className = 'alert-box error';
+                alertBox.textContent = 'Password and Confirm Password do not match.';
+                return;
+            }
+
+            const btn = document.getElementById('st-submit-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Registering...';
+
+            try {
+                const res = await fetch(`${getApiBase()}/api/staff/signup`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fullName, email, phone, employeeId, password, confirmPassword, staffType, city })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    alertBox.className = 'alert-box success';
+                    alertBox.innerHTML = `<strong><i class="fa-solid fa-clock"></i> Pending Approval:</strong> ${data.message}`;
+                    document.getElementById('staff-signup-form').reset();
+                } else {
+                    alertBox.className = 'alert-box error';
+                    alertBox.textContent = data.error || 'Registration failed.';
+                }
+            } catch (err) {
+                alertBox.className = 'alert-box error';
+                alertBox.textContent = 'Unable to connect to Transit.IN backend server.';
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Bus Staff Account';
+            }
+        });
+    </script>
+</body>
+</html>

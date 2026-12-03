@@ -394,8 +394,8 @@ document.addEventListener('DOMContentLoaded', () => {
             busMarker.setLatLng(breakdownPt);
             busMarker.bindPopup(
                 isPossible
-                    ? `<strong>⚠️ Bus ${activeIncident.busNumber} • Possible Breakdown</strong><br>Stationary ${activeIncident.stationaryMinutes || 6} mins at ${activeIncident.locationName}<br>Speed: 0 km/h`
-                    : `<strong>🔴 Bus ${activeIncident.busNumber} • BREAKDOWN</strong><br>Reason: ${activeIncident.reason}<br>Location: ${activeIncident.locationName}`
+                    ? `<strong>⚠️ Bus ${activeIncident.busNumber} • Possible Disruption</strong><br>Stationary ${activeIncident.stationaryMinutes || 6} mins at ${activeIncident.locationName}<br>Speed: 0 km/h`
+                    : `<strong>🔴 Bus ${activeIncident.busNumber} • ⚠️ Breakdown</strong><br>Reason: ${activeIncident.reason}<br>Location: ${activeIncident.locationName}<br>Reported: ${window.TransitBreakdownEngine.formatTimeAgo(activeIncident.reportedAt)}${activeIncident.replacementBus ? `<br>🔄 Replacement: <strong>${activeIncident.replacementBus.busNumber}</strong>` : ''}`
             ).openPopup();
 
             // Spawn Replacement Bus Marker (🟢 Replacement) if assigned
@@ -712,9 +712,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }, 1800);
 
-    // Level 1: Simulate 5-Min GPS Stationary Stop -> POSSIBLE_BREAKDOWN
+    // Role-based UI guard: Passengers cannot file official breakdown reports or simulate staff controls
+    const currentRole = (window.TransitAuth && window.TransitAuth.getRole()) || (localStorage.getItem('spt-user-role') || 'PASSENGER').toUpperCase();
     const abnormalStopBtn = document.getElementById('sim-abnormal-stop-btn');
-    if (abnormalStopBtn) {
+    const drvReportBtn = document.getElementById('driver-report-breakdown-btn');
+    if (currentRole !== 'BUS_STAFF' && currentRole !== 'ADMIN') {
+        if (abnormalStopBtn) abnormalStopBtn.style.display = 'none';
+        if (drvReportBtn) drvReportBtn.style.display = 'none';
+    }
+
+    // Level 1: Simulate 5-Min GPS Stationary Stop -> POSSIBLE_BREAKDOWN
+    if (abnormalStopBtn && (currentRole === 'BUS_STAFF' || currentRole === 'ADMIN')) {
         abnormalStopBtn.addEventListener('click', async () => {
             if (!window.TransitBreakdownEngine) return;
             const pt = waypoints[currentWaypointIdx] || cityBaseCoords;
@@ -745,11 +753,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Level 2: Driver Breakdown Console Modal
-    const drvReportBtn = document.getElementById('driver-report-breakdown-btn');
+    // Level 2: Driver / Bus Staff Breakdown Console Modal
     const drvModal = document.getElementById('driver-breakdown-modal');
     const drvForm = document.getElementById('driver-breakdown-form');
-    if (drvReportBtn && drvModal) {
+    if (drvReportBtn && drvModal && (currentRole === 'BUS_STAFF' || currentRole === 'ADMIN')) {
         drvReportBtn.addEventListener('click', () => {
             const label = document.getElementById('drv-modal-bus-label');
             if (label) label.textContent = `Bus ${currentRoute.id} (${currentRoute.name})`;

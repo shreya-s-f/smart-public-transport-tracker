@@ -348,6 +348,174 @@ const hash = (pw, salt = crypto.randomBytes(16).toString('hex')) => ({
     h: crypto.scryptSync(pw, salt, 32).toString('hex')
 });
 
+const ADMIN_PASSCODE = process.env.TRANSIT_ADMIN_PASSWORD || 'admin123';
+
+// Seed Bus Staff (Unified BUS_STAFF role with DRIVER / CONDUCTOR staffType)
+if (!Array.isArray(db.staff) || db.staff.length === 0) {
+    db.staff = [
+        {
+            id: 'STAFF-101',
+            employeeId: 'EMP-KA-5001',
+            fullName: 'Rahul Sharma',
+            email: 'rahul.driver@transit.in',
+            phone: '+91 98450 11223',
+            role: 'BUS_STAFF',
+            staffType: 'DRIVER',
+            status: 'APPROVED',
+            assignedBus: 'KA-01-AB-1234',
+            assignedRoute: '500A',
+            city: 'Bangalore',
+            shift: '6:00 AM – 2:00 PM',
+            tripStatus: 'RUNNING',
+            busStatus: 'RUNNING',
+            gpsStatus: 'ACTIVE',
+            currentLocation: 'Silk Board Road',
+            currentSpeed: 34,
+            latitude: 12.9177,
+            longitude: 77.6238,
+            lastGpsAt: new Date().toISOString(),
+            password: hash('staff123'),
+            createdAt: new Date().toISOString()
+        },
+        {
+            id: 'STAFF-102',
+            employeeId: 'EMP-KA-5002',
+            fullName: 'Suresh Nair',
+            email: 'suresh.conductor@transit.in',
+            phone: '+91 98450 44556',
+            role: 'BUS_STAFF',
+            staffType: 'CONDUCTOR',
+            status: 'PENDING',
+            assignedBus: null,
+            assignedRoute: null,
+            city: 'Bangalore',
+            shift: null,
+            tripStatus: 'IDLE',
+            busStatus: 'IDLE',
+            gpsStatus: 'INACTIVE',
+            currentLocation: 'Depot',
+            currentSpeed: 0,
+            latitude: 12.9716,
+            longitude: 77.5946,
+            lastGpsAt: null,
+            password: hash('staff123'),
+            createdAt: new Date().toISOString()
+        }
+    ];
+    save();
+}
+
+if (!db.sessions || typeof db.sessions !== 'object') {
+    db.sessions = {};
+}
+
+function sanitizeStaff(s) {
+    if (!s) return null;
+    const copy = { ...s };
+    delete copy.password;
+    return copy;
+}
+
+function sanitizeBreakdownForPublic(b) {
+    if (!b) return null;
+    return {
+        id: b.id,
+        incidentId: b.id,
+        busId: b.busId,
+        busNumber: b.busNumber,
+        routeId: b.routeId,
+        routeName: b.routeName,
+        city: b.city,
+        latitude: b.latitude,
+        longitude: b.longitude,
+        locationName: b.locationName,
+        status: b.status,
+        detectionLevel: b.detectionLevel,
+        reason: b.reason,
+        description: b.description || b.reason,
+        stationaryMinutes: b.stationaryMinutes,
+        lastGpsUpdateSec: b.lastGpsUpdateSec,
+        reportedAt: b.reportedAt,
+        confirmedAt: b.confirmedAt,
+        acknowledgedAt: b.acknowledgedAt || null,
+        estimatedDelay: b.estimatedDelay || b.estimatedRepairTime || '15 mins',
+        estimatedRepairTime: b.estimatedRepairTime,
+        replacementBus: b.replacementBus || null,
+        resolvedAt: b.resolvedAt || null
+    };
+}
+
+function createSessionToken(payload) {
+    const token = 'TRN-' + crypto.randomBytes(20).toString('hex');
+    db.sessions[token] = { ...payload, createdAt: new Date().toISOString() };
+    save();
+    return token;
+}
+
+function getSession(req) {
+    const hdrs = req.headers || {};
+    const authHeader = hdrs['authorization'] || hdrs['Authorization'] || '';
+    const customToken = hdrs['x-transit-token'] || hdrs['X-Transit-Token'] || '';
+    let token = '';
+    if (authHeader.toLowerCase().startsWith('bearer ')) {
+        token = authHeader.slice(7).trim();
+    } else if (customToken) {
+        token = String(customToken).trim();
+    }
+    if (!token || !db.sessions || !db.sessions[token]) return null;
+    return { token, ...db.sessions[token] };
+}
+
+function requireAuth(req, res) {
+    const sess = getSession(req);
+    if (!sess) {
+        res.status(401).json({ success: false, error: 'Authentication required. Please sign in.' });
+        return null;
+    }
+    return sess;
+}
+
+function requireAdmin(req, res) {
+    const sess = requireAuth(req, res);
+    if (!sess) return null;
+    if (sess.role !== 'ADMIN') {
+        res.status(403).json({ success: false, error: 'Access denied. Admin privileges required.' });
+        return null;
+    }
+    return sess;
+}
+
+function requireApprovedStaff(req, res) {
+    const sess = requireAuth(req, res);
+    if (!sess) return null;
+    if (sess.role !== 'BUS_STAFF') {
+        res.status(403).json({ success: false, error: 'Access denied. Bus Staff role required.' });
+        return null;
+    }
+    const staff = (db.staff || []).find(s => s.id === sess.staffId || s.email === sess.email);
+    if (!staff || staff.status !== 'APPROVED') {
+        res.status(403).json({ success: false, error: `Access denied. Your Bus Staff account status is ${staff ? staff.status : 'UNAPPROVED'}.` });
+        return null;
+    }
+    return { sess, staff };
+}
+
+function requireStaffOrAdmin(req, res) {
+    const sess = requireAuth(req, res);
+    if (!sess) return null;
+    if (sess.role === 'ADMIN') return { sess, staff: null, isAdmin: true };
+    if (sess.role === 'BUS_STAFF') {
+        const staff = (db.staff || []).find(s => s.id === sess.staffId || s.email === sess.email);
+        if (!staff || staff.status !== 'APPROVED') {
+            res.status(403).json({ success: false, error: `Access denied. Staff account status is ${staff ? staff.status : 'UNAPPROVED'}.` });
+            return null;
+        }
+        return { sess, staff, isAdmin: false };
+    }
+    res.status(403).json({ success: false, error: 'Access denied. Passengers cannot perform official incident or fleet actions.' });
+    return null;
+}
+
 const newUser = email => ({
     profile: {
         name: email.split('@')[0],
@@ -460,6 +628,11 @@ function createRouter() {
                     return;
                 }
             }
+
+            // Clean route aliases for role portals
+            if (reqPath === '/staff/signup' || reqPath === '/staff/signup/') reqPath = '/staff-signup.html';
+            if (reqPath === '/staff/dashboard' || reqPath === '/staff/dashboard/') reqPath = '/staff-dashboard.html';
+            if (reqPath === '/admin' || reqPath === '/admin/') reqPath = '/admin.html';
 
             // Static File Serving fallback
             let safePath = path.normalize(reqPath).replace(/^(\.\.[\/\\])+/, '');
@@ -1524,7 +1697,7 @@ function createBreakdownFeedAlert(incident) {
     });
 }
 
-// Get all breakdowns (supports ?city=...&routeId=...&activeOnly=true)
+// Get all breakdowns (supports ?city=...&routeId=...&activeOnly=true) — sanitized for public/passenger
 app.get('/api/breakdowns', (req, res) => {
     const city = (req.query.city || '').toLowerCase().trim();
     const routeId = (req.query.routeId || '').toLowerCase().trim();
@@ -1538,14 +1711,14 @@ app.get('/api/breakdowns', (req, res) => {
         list = list.filter(b => (b.routeId || '').toLowerCase() === routeId || (b.busNumber || '').toLowerCase() === routeId);
     }
     if (activeOnly) {
-        list = list.filter(b => b.status !== 'RESOLVED');
+        list = list.filter(b => b.status !== 'RESOLVED' && b.status !== 'CANCELLED');
     }
 
     list.sort((a, b) => new Date(b.reportedAt || 0) - new Date(a.reportedAt || 0));
-    res.json({ success: true, count: list.length, data: list });
+    res.json({ success: true, count: list.length, data: list.map(sanitizeBreakdownForPublic) });
 });
 
-// Level 1: Automatic GPS Telemetry Abnormal-Stop Detection
+// Level 1: Automatic GPS Telemetry Abnormal-Stop Detection (Scheduled Stop vs Breakdown)
 app.post('/api/telemetry/gps', (req, res) => {
     const body = req.body || {};
     const busId = body.busId || 'KA-01-F-500A';
@@ -1555,6 +1728,8 @@ app.post('/api/telemetry/gps', (req, res) => {
     const city = body.city || 'Bangalore';
     const speedKmh = Number(body.speedKmh ?? 0);
     const stationarySeconds = Number(body.stationarySeconds ?? 0);
+    const thresholdSeconds = Number(body.thresholdSeconds ?? 300);
+    const isScheduledStop = Boolean(body.isScheduledStop);
     const lastGpsUpdateSec = Number(body.lastGpsUpdateSec ?? 3);
     const latitude = Number(body.latitude ?? 12.9177);
     const longitude = Number(body.longitude ?? 77.6238);
@@ -1562,71 +1737,92 @@ app.post('/api/telemetry/gps', (req, res) => {
 
     if (!Array.isArray(db.breakdowns)) db.breakdowns = [];
 
-    // Abnormal stop threshold: speed == 0 and stationary >= 300s (5 minutes)
-    if (speedKmh === 0 && stationarySeconds >= 300) {
-        let existing = db.breakdowns.find(
-            b => b.status !== 'RESOLVED' && (b.busId === busId || b.routeId === routeId)
-        );
-
-        const stationaryMinutes = Math.max(5, Math.round(stationarySeconds / 60));
-
-        if (!existing) {
-            existing = {
-                id: 'INC-' + Date.now().toString(36).toUpperCase().slice(-6),
-                busId,
-                busNumber,
-                routeId,
-                routeName,
-                city,
-                driverId: body.driverId || 'DRV-AUTO',
-                driverName: body.driverName || 'Assigned Pilot',
-                latitude,
-                longitude,
-                locationName,
-                status: 'POSSIBLE_BREAKDOWN',
-                detectionLevel: 'AUTO_GPS',
-                reason: `Abnormal stop detected via GPS (stationary for ${stationaryMinutes} mins, speed 0 km/h). Pending driver/dispatcher confirmation.`,
-                stationaryMinutes,
-                lastGpsUpdateSec,
-                reportedAt: new Date().toISOString(),
-                confirmedAt: null,
-                estimatedRepairTime: 'Pending assessment',
-                replacementBus: null,
-                resolvedAt: null
-            };
-            db.breakdowns.unshift(existing);
-            createBreakdownFeedAlert(existing);
-            save();
-        } else {
-            existing.stationaryMinutes = stationaryMinutes;
-            existing.lastGpsUpdateSec = lastGpsUpdateSec;
-            save();
+    // Update linked staff GPS if staffId provided
+    if (body.staffId && Array.isArray(db.staff)) {
+        const st = db.staff.find(s => s.id === body.staffId);
+        if (st) {
+            st.latitude = latitude;
+            st.longitude = longitude;
+            st.currentSpeed = speedKmh;
+            st.currentLocation = locationName;
+            st.gpsStatus = 'ACTIVE';
+            st.lastGpsAt = new Date().toISOString();
         }
+    }
 
+    // Normal scheduled stop / traffic signal (< thresholdSeconds) does NOT trigger breakdown detection
+    if (isScheduledStop || speedKmh > 0 || stationarySeconds < thresholdSeconds) {
         return res.json({
             success: true,
-            anomalyDetected: true,
-            status: existing.status,
-            incident: existing
+            anomalyDetected: false,
+            classification: isScheduledStop ? 'SCHEDULED_STOP' : (speedKmh === 0 ? 'SHORT_TRAFFIC_STOP' : 'RUNNING'),
+            status: 'RUNNING'
         });
     }
 
-    res.json({
+    // Unscheduled long stop -> POSSIBLE_BREAKDOWN (never auto-claims puncture)
+    let existing = db.breakdowns.find(
+        b => b.status !== 'RESOLVED' && b.status !== 'CANCELLED' && (b.busId === busId || b.routeId === routeId)
+    );
+
+    const stationaryMinutes = Math.max(5, Math.round(stationarySeconds / 60));
+
+    if (!existing) {
+        existing = {
+            id: 'INC-' + Date.now().toString(36).toUpperCase().slice(-6),
+            busId,
+            busNumber,
+            routeId,
+            routeName,
+            city,
+            driverId: body.driverId || 'STAFF-AUTO',
+            driverName: body.driverName || 'Assigned Staff',
+            latitude,
+            longitude,
+            locationName,
+            status: 'POSSIBLE_BREAKDOWN',
+            detectionLevel: 'AUTO_GPS',
+            reason: `Bus appears stationary unusually long (${stationaryMinutes} mins, GPS speed 0 km/h). Pending Bus Staff or Admin confirmation.`,
+            stationaryMinutes,
+            lastGpsUpdateSec,
+            reportedAt: new Date().toISOString(),
+            confirmedAt: null,
+            estimatedDelay: 'Checking...',
+            estimatedRepairTime: 'Pending assessment',
+            replacementBus: null,
+            resolvedAt: null
+        };
+        db.breakdowns.unshift(existing);
+        createBreakdownFeedAlert(existing);
+        save();
+    } else {
+        existing.stationaryMinutes = stationaryMinutes;
+        existing.lastGpsUpdateSec = lastGpsUpdateSec;
+        save();
+    }
+
+    return res.json({
         success: true,
-        anomalyDetected: false,
-        status: 'RUNNING'
+        anomalyDetected: true,
+        classification: 'UNSCHEDULED_LONG_STOP',
+        status: existing.status,
+        incident: sanitizeBreakdownForPublic(existing)
     });
 });
 
-// Level 2: Driver Reports Breakdown (or upgrades POSSIBLE_BREAKDOWN -> BREAKDOWN)
+// Level 2: Bus Staff (Driver/Conductor) or Admin Reports Breakdown
 app.post('/api/breakdowns/report', (req, res) => {
+    const auth = requireStaffOrAdmin(req, res);
+    if (!auth) return;
+
     const body = req.body || {};
     if (!Array.isArray(db.breakdowns)) db.breakdowns = [];
 
-    const busNumber = body.busNumber || body.routeId || '500A';
-    const busId = body.busId || `BUS-${busNumber}`;
-    const routeId = body.routeId || busNumber;
-    const reason = body.reason || 'Tyre puncture';
+    const staff = auth.staff;
+    const busNumber = body.busNumber || (staff && staff.assignedRoute) || body.routeId || '500A';
+    const busId = (staff && staff.assignedBus) || body.busId || `BUS-${busNumber}`;
+    const routeId = (staff && staff.assignedRoute) || body.routeId || busNumber;
+    const reason = body.reason || body.incidentType || 'Tyre puncture';
 
     let incident = null;
     if (body.incidentId) {
@@ -1634,7 +1830,7 @@ app.post('/api/breakdowns/report', (req, res) => {
     }
     if (!incident) {
         incident = db.breakdowns.find(
-            b => b.status !== 'RESOLVED' && (b.busId === busId || b.routeId === routeId)
+            b => b.status !== 'RESOLVED' && b.status !== 'CANCELLED' && (b.busId === busId || b.routeId === routeId)
         );
     }
 
@@ -1642,11 +1838,13 @@ app.post('/api/breakdowns/report', (req, res) => {
 
     if (incident) {
         incident.status = incident.replacementBus ? 'REPLACEMENT_ASSIGNED' : 'BREAKDOWN';
-        incident.detectionLevel = 'DRIVER_REPORTED';
+        incident.detectionLevel = auth.isAdmin ? 'DISPATCHER_VERIFIED' : 'STAFF_REPORTED';
         incident.reason = reason;
+        incident.description = body.description || reason;
+        incident.estimatedDelay = body.estimatedDelay || body.estimatedRepairTime || '15 mins';
         incident.confirmedAt = nowIso;
-        incident.driverId = body.driverId || incident.driverId || 'DRV-101';
-        incident.driverName = body.driverName || incident.driverName || 'Assigned Pilot';
+        incident.crewId = staff ? staff.id : (body.driverId || 'ADMIN');
+        incident.crewType = staff ? staff.staffType : 'ADMIN';
         incident.locationName = body.locationName || incident.locationName || 'Route Corridor';
         if (body.latitude) incident.latitude = Number(body.latitude);
         if (body.longitude) incident.longitude = Number(body.longitude);
@@ -1658,24 +1856,31 @@ app.post('/api/breakdowns/report', (req, res) => {
             busNumber,
             routeId,
             routeName: body.routeName || `Route ${routeId}`,
-            city: body.city || 'Bangalore',
-            driverId: body.driverId || 'DRV-101',
-            driverName: body.driverName || 'Ramesh Kumar',
-            latitude: Number(body.latitude ?? 12.9177),
-            longitude: Number(body.longitude ?? 77.6238),
-            locationName: body.locationName || 'Silk Board Road',
+            city: (staff && staff.city) || body.city || 'Bangalore',
+            crewId: staff ? staff.id : (body.driverId || 'ADMIN'),
+            crewType: staff ? staff.staffType : 'ADMIN',
+            latitude: Number(body.latitude ?? (staff && staff.latitude) ?? 12.9177),
+            longitude: Number(body.longitude ?? (staff && staff.longitude) ?? 77.6238),
+            locationName: body.locationName || (staff && staff.currentLocation) || 'Silk Board Road',
             status: 'BREAKDOWN',
-            detectionLevel: 'DRIVER_REPORTED',
+            detectionLevel: auth.isAdmin ? 'DISPATCHER_VERIFIED' : 'STAFF_REPORTED',
             reason,
+            description: body.description || reason,
             stationaryMinutes: Number(body.stationaryMinutes ?? 1),
             lastGpsUpdateSec: 3,
             reportedAt: nowIso,
             confirmedAt: nowIso,
-            estimatedRepairTime: body.estimatedRepairTime || '40 mins',
+            estimatedDelay: body.estimatedDelay || body.estimatedRepairTime || '15 mins',
+            estimatedRepairTime: body.estimatedRepairTime || body.estimatedDelay || '40 mins',
             replacementBus: null,
             resolvedAt: null
         };
         db.breakdowns.unshift(incident);
+    }
+
+    if (staff) {
+        staff.busStatus = 'BREAKDOWN';
+        staff.currentSpeed = 0;
     }
 
     createBreakdownFeedAlert(incident);
@@ -1684,19 +1889,37 @@ app.post('/api/breakdowns/report', (req, res) => {
     res.status(201).json({
         success: true,
         message: `Breakdown confirmed for Bus ${incident.busNumber} (${incident.reason}). Passengers & Admin alerted.`,
-        incident
+        incident: sanitizeBreakdownForPublic(incident)
     });
 });
 
-// Dispatcher / Admin Confirms a POSSIBLE_BREAKDOWN -> BREAKDOWN
+// Admin Acknowledges Incident
+app.put('/api/breakdowns/:id/acknowledge', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const { id } = req.params;
+    const incident = (db.breakdowns || []).find(b => b.id === id);
+    if (!incident) return res.status(404).json({ success: false, error: 'Incident not found' });
+
+    incident.acknowledgedAt = new Date().toISOString();
+    if (incident.status === 'POSSIBLE_BREAKDOWN') {
+        incident.status = 'ACKNOWLEDGED';
+    }
+    save();
+    res.json({ success: true, message: 'Incident acknowledged by Admin.', incident: sanitizeBreakdownForPublic(incident) });
+});
+
+// Dispatcher / Staff Confirms a POSSIBLE_BREAKDOWN -> BREAKDOWN
 app.put('/api/breakdowns/:id/confirm', (req, res) => {
+    const auth = requireStaffOrAdmin(req, res);
+    if (!auth) return;
+
     const { id } = req.params;
     const body = req.body || {};
     const incident = (db.breakdowns || []).find(b => b.id === id);
     if (!incident) return res.status(404).json({ success: false, error: 'Breakdown incident not found' });
 
     incident.status = incident.replacementBus ? 'REPLACEMENT_ASSIGNED' : 'BREAKDOWN';
-    incident.detectionLevel = 'DISPATCHER_VERIFIED';
+    incident.detectionLevel = auth.isAdmin ? 'DISPATCHER_VERIFIED' : 'STAFF_REPORTED';
     incident.reason = body.reason || incident.reason || 'Mechanical issue';
     incident.estimatedRepairTime = body.estimatedRepairTime || incident.estimatedRepairTime || '45 mins';
     incident.confirmedAt = new Date().toISOString();
@@ -1704,11 +1927,34 @@ app.put('/api/breakdowns/:id/confirm', (req, res) => {
     createBreakdownFeedAlert(incident);
     save();
 
-    res.json({ success: true, message: 'Breakdown verified by dispatcher.', incident });
+    res.json({ success: true, message: 'Breakdown verified.', incident: sanitizeBreakdownForPublic(incident) });
 });
 
-// Level 3: Dispatcher Assigns Replacement Bus
+// Bus Staff Dismisses False-Alarm Possible Breakdown
+app.post('/api/breakdowns/:id/dismiss', (req, res) => {
+    const auth = requireStaffOrAdmin(req, res);
+    if (!auth) return;
+
+    const { id } = req.params;
+    const incident = (db.breakdowns || []).find(b => b.id === id);
+    if (!incident) return res.status(404).json({ success: false, error: 'Incident not found' });
+
+    incident.status = 'CANCELLED';
+    incident.resolvedAt = new Date().toISOString();
+    if (auth.staff) {
+        auth.staff.busStatus = 'RUNNING';
+    }
+    if (Array.isArray(db.alerts)) {
+        db.alerts = db.alerts.filter(a => a.incidentId !== id && a.id !== `ALT-INC-${id}`);
+    }
+    save();
+    res.json({ success: true, message: 'Possible disruption dismissed; bus resumed normal operation.' });
+});
+
+// Level 3: Admin / Dispatcher Assigns Replacement Bus
 app.post('/api/breakdowns/:id/replacement', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+
     const { id } = req.params;
     const body = req.body || {};
     const incident = (db.breakdowns || []).find(b => b.id === id);
@@ -1738,12 +1984,15 @@ app.post('/api/breakdowns/:id/replacement', (req, res) => {
     res.json({
         success: true,
         message: `Replacement Bus ${repNum} assigned (ETA: ${etaMinutes} mins at ${pickupStop}).`,
-        incident
+        incident: sanitizeBreakdownForPublic(incident)
     });
 });
 
-// Resolve Breakdown Incident
+// Resolve Breakdown Incident (Staff or Admin)
 app.put('/api/breakdowns/:id/resolve', (req, res) => {
+    const auth = requireStaffOrAdmin(req, res);
+    if (!auth) return;
+
     const { id } = req.params;
     const incident = (db.breakdowns || []).find(b => b.id === id);
     if (!incident) return res.status(404).json({ success: false, error: 'Breakdown incident not found' });
@@ -1751,24 +2000,28 @@ app.put('/api/breakdowns/:id/resolve', (req, res) => {
     incident.status = 'RESOLVED';
     incident.resolvedAt = new Date().toISOString();
 
-    // Update linked alert to resolved
+    if (auth.staff) {
+        auth.staff.busStatus = 'RUNNING';
+    }
+
     if (Array.isArray(db.alerts)) {
         const alertIdx = db.alerts.findIndex(a => a.incidentId === id || a.id === `ALT-INC-${id}`);
         if (alertIdx >= 0) {
             db.alerts[alertIdx].type = 'info';
             db.alerts[alertIdx].severity = 'success';
             db.alerts[alertIdx].status = 'RESOLVED';
-            db.alerts[alertIdx].title = `✅ Service Restored: Bus ${incident.busNumber} (${incident.routeName || incident.routeId})`;
+            db.alerts[alertIdx].title = `✅ Bus ${incident.busNumber} has resumed normal service`;
             db.alerts[alertIdx].message = `Breakdown cleared at ${incident.locationName}. Normal corridor operations resumed.`;
         }
     }
 
     save();
-    res.json({ success: true, message: 'Breakdown incident marked as resolved.', incident });
+    res.json({ success: true, message: `Bus ${incident.busNumber} has resumed normal service.`, incident: sanitizeBreakdownForPublic(incident) });
 });
 
-// Delete Breakdown Record
+// Delete Breakdown Record (Admin only)
 app.delete('/api/breakdowns/:id', (req, res) => {
+    if (!requireAdmin(req, res)) return;
     const { id } = req.params;
     if (!Array.isArray(db.breakdowns)) db.breakdowns = [];
     db.breakdowns = db.breakdowns.filter(b => b.id !== id);
@@ -1998,58 +2251,284 @@ app.post('/api/feedback', (req, res) => {
     ok(res, f);
 });
 
-// Auth Endpoints
+// Auth Endpoints (PASSENGER, BUS_STAFF, ADMIN)
 app.post('/api/auth/login', (req, res) => {
-    const { email, password, role } = req.body;
+    const { email, password, role } = req.body || {};
     const em = (email || '').trim().toLowerCase();
-    const user = db.users[em];
+    const requestedRole = (role || 'PASSENGER').toUpperCase();
 
-    if (user && user.password && user.password.h) {
-        if (hash(password, user.password.salt).h === user.password.h) {
+    // 1. ADMIN Login
+    if (requestedRole === 'ADMIN') {
+        if (password === ADMIN_PASSCODE || (em === 'admin@transit.in' && password === ADMIN_PASSCODE)) {
+            const token = createSessionToken({ role: 'ADMIN', email: em || 'admin@transit.in' });
             return res.json({
                 success: true,
-                message: "Authentication successful",
-                token: "JWT-TOKEN-" + Math.random().toString(36).substr(2, 10).toUpperCase(),
-                user: user.profile
+                message: 'Admin authentication successful',
+                token,
+                role: 'ADMIN',
+                user: { name: 'Transit Control Admin', email: em || 'admin@transit.in', role: 'ADMIN' }
             });
         }
+        return res.status(401).json({ success: false, error: 'Invalid administrator credentials.' });
     }
 
-    if (role !== 'admin' && em) {
+    // 2. BUS_STAFF Login (Unified for DRIVER and CONDUCTOR)
+    if (requestedRole === 'BUS_STAFF') {
+        const staff = (db.staff || []).find(s => (s.email || '').toLowerCase() === em);
+        if (!staff) {
+            return res.status(401).json({ success: false, error: 'Bus Staff account not found. Please sign up first.' });
+        }
+        if (staff.password && staff.password.h) {
+            if (hash(password || '', staff.password.salt).h !== staff.password.h) {
+                return res.status(401).json({ success: false, error: 'Invalid password for Bus Staff account.' });
+            }
+        }
+        if (staff.status !== 'APPROVED') {
+            return res.status(403).json({
+                success: false,
+                status: staff.status,
+                error: staff.status === 'PENDING'
+                    ? 'Your bus staff account is pending admin approval.'
+                    : `Your bus staff account is currently ${staff.status}. Contact Transit Admin.`
+            });
+        }
+        const token = createSessionToken({
+            role: 'BUS_STAFF',
+            email: staff.email,
+            staffId: staff.id,
+            staffType: staff.staffType
+        });
+        return res.json({
+            success: true,
+            message: 'Bus Staff authentication successful',
+            token,
+            role: 'BUS_STAFF',
+            staffType: staff.staffType,
+            user: sanitizeStaff(staff)
+        });
+    }
+
+    // 3. PASSENGER Login
+    const user = db.users[em];
+    if (user && user.password && user.password.h) {
+        if (hash(password || '', user.password.salt).h === user.password.h) {
+            const token = createSessionToken({ role: 'PASSENGER', email: em });
+            return res.json({
+                success: true,
+                message: 'Authentication successful',
+                token,
+                role: 'PASSENGER',
+                user: { ...user.profile, role: 'PASSENGER' }
+            });
+        }
+        return res.status(401).json({ success: false, error: 'Invalid email or password.' });
+    }
+
+    if (em) {
         if (!db.users[em]) {
             db.users[em] = newUser(em);
             save();
         }
+        const token = createSessionToken({ role: 'PASSENGER', email: em });
         return res.json({
             success: true,
-            message: "Welcome commuter (demo verified)",
-            token: "JWT-COMMUTER-DEMO",
-            user: db.users[em].profile
+            message: 'Welcome passenger',
+            token,
+            role: 'PASSENGER',
+            user: { ...db.users[em].profile, role: 'PASSENGER' }
         });
     }
 
-    res.status(401).json({ success: false, error: "Invalid credentials. Please verify your email and password." });
+    res.status(401).json({ success: false, error: 'Invalid credentials. Please verify your email and password.' });
 });
 
 app.post('/api/auth/signup', (req, res) => {
-    const { name, email, password, phone, city } = req.body;
-    if (!email || !name) return bad(res, "Name and email are required");
+    const { name, email, password, phone, city } = req.body || {};
+    if (!email || !name) return bad(res, 'Name and email are required');
     const em = email.trim().toLowerCase();
-    if (db.users[em]) return res.status(409).json({ success: false, error: "An account with this email already exists" });
+    if (db.users[em]) return res.status(409).json({ success: false, error: 'An account with this email already exists' });
 
     const u = newUser(em);
     u.profile.name = name;
+    u.profile.role = 'PASSENGER';
     if (phone) u.profile.phone = phone;
     if (city) u.profile.city = city;
     if (password) u.password = hash(password);
     db.users[em] = u;
+    const token = createSessionToken({ role: 'PASSENGER', email: em });
     save();
 
     res.status(201).json({
         success: true,
-        message: "User registered successfully",
+        message: 'Passenger account registered successfully',
+        token,
+        role: 'PASSENGER',
         user: u.profile
     });
+});
+
+app.get('/api/auth/me', (req, res) => {
+    const sess = getSession(req);
+    if (!sess) return res.status(401).json({ success: false, error: 'Not authenticated' });
+    res.json({ success: true, session: sess });
+});
+
+// ============================================================================
+// BUS STAFF SIGNUP, OPERATIONAL DASHBOARD & ADMIN APPROVAL / ASSIGNMENT
+// ============================================================================
+app.post('/api/staff/signup', (req, res) => {
+    const { fullName, email, phone, employeeId, password, confirmPassword, staffType, city } = req.body || {};
+    if (!fullName || !email || !phone || !employeeId || !password) {
+        return bad(res, 'All fields (Full Name, Email, Phone, Employee ID, Password, Staff Type) are required.');
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+        return bad(res, 'Password and Confirm Password do not match.');
+    }
+    const normalizedType = (staffType || 'DRIVER').toUpperCase();
+    if (normalizedType !== 'DRIVER' && normalizedType !== 'CONDUCTOR') {
+        return bad(res, 'Staff Type must be DRIVER or CONDUCTOR.');
+    }
+    const em = email.trim().toLowerCase();
+    if (!Array.isArray(db.staff)) db.staff = [];
+    if (db.staff.some(s => (s.email || '').toLowerCase() === em || (s.employeeId || '').toLowerCase() === employeeId.trim().toLowerCase())) {
+        return res.status(409).json({ success: false, error: 'A Bus Staff account with this email or Employee ID already exists.' });
+    }
+
+    const newStaff = {
+        id: 'STAFF-' + Date.now().toString(36).toUpperCase().slice(-5),
+        employeeId: employeeId.trim(),
+        fullName: fullName.trim(),
+        email: em,
+        phone: phone.trim(),
+        role: 'BUS_STAFF',
+        staffType: normalizedType,
+        status: 'PENDING',
+        assignedBus: null,
+        assignedRoute: null,
+        city: city || 'Bangalore',
+        shift: null,
+        tripStatus: 'IDLE',
+        busStatus: 'IDLE',
+        gpsStatus: 'INACTIVE',
+        currentLocation: 'Depot',
+        currentSpeed: 0,
+        latitude: 12.9716,
+        longitude: 77.5946,
+        lastGpsAt: null,
+        password: hash(password),
+        createdAt: new Date().toISOString()
+    };
+
+    db.staff.unshift(newStaff);
+    save();
+
+    res.status(201).json({
+        success: true,
+        status: 'PENDING',
+        message: 'Your bus staff account has been created successfully. Please wait for admin approval.',
+        staff: sanitizeStaff(newStaff)
+    });
+});
+
+app.get('/api/staff/me', (req, res) => {
+    const auth = requireApprovedStaff(req, res);
+    if (!auth) return;
+    const activeIncidents = (db.breakdowns || []).filter(
+        b => b.status !== 'RESOLVED' && b.status !== 'CANCELLED' &&
+             ((auth.staff.assignedRoute && b.routeId === auth.staff.assignedRoute) ||
+              (auth.staff.assignedBus && b.busId === auth.staff.assignedBus))
+    );
+    res.json({
+        success: true,
+        staff: sanitizeStaff(auth.staff),
+        activeIncidents: activeIncidents.map(sanitizeBreakdownForPublic)
+    });
+});
+
+app.post('/api/staff/trip/start', (req, res) => {
+    const auth = requireApprovedStaff(req, res);
+    if (!auth) return;
+    const st = auth.staff;
+    if (!st.assignedBus || !st.assignedRoute) {
+        return bad(res, 'No bus or route assigned yet. Contact Admin to assign your shift.');
+    }
+    st.tripStatus = 'RUNNING';
+    st.busStatus = 'RUNNING';
+    st.gpsStatus = 'ACTIVE';
+    st.currentSpeed = Number((req.body && req.body.speed) || 32);
+    st.currentLocation = (req.body && req.body.location) || st.currentLocation || 'Origin Terminal';
+    st.lastGpsAt = new Date().toISOString();
+    save();
+    res.json({ success: true, message: `Trip started on Bus ${st.assignedBus} (Route ${st.assignedRoute})`, staff: sanitizeStaff(st) });
+});
+
+app.post('/api/staff/trip/end', (req, res) => {
+    const auth = requireApprovedStaff(req, res);
+    if (!auth) return;
+    const st = auth.staff;
+    st.tripStatus = 'COMPLETED';
+    st.busStatus = 'IDLE';
+    st.currentSpeed = 0;
+    st.lastGpsAt = new Date().toISOString();
+    save();
+    res.json({ success: true, message: 'Trip ended successfully.', staff: sanitizeStaff(st) });
+});
+
+app.post('/api/staff/service-update', (req, res) => {
+    const auth = requireApprovedStaff(req, res);
+    if (!auth) return;
+    const st = auth.staff;
+    const body = req.body || {};
+    const msg = body.message || 'Minor traffic delay along corridor.';
+    const alertObj = {
+        id: 'STAFF-UPD-' + Date.now().toString().slice(-4),
+        type: body.type || 'traffic',
+        title: `Route ${st.assignedRoute || 'Transit'} Service Update (${st.staffType})`,
+        message: msg,
+        city: st.city || 'Bangalore',
+        route: st.assignedRoute || 'General',
+        location: st.currentLocation || 'Route Corridor',
+        time: 'Just now',
+        reportedAt: new Date().toISOString()
+    };
+    if (!Array.isArray(db.alerts)) db.alerts = [];
+    db.alerts.unshift(alertObj);
+    if (body.busStatus) st.busStatus = body.busStatus;
+    save();
+    res.status(201).json({ success: true, message: 'Service update sent to passengers.', alert: alertObj });
+});
+
+app.get('/api/admin/staff', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    res.json({ success: true, data: (db.staff || []).map(sanitizeStaff) });
+});
+
+app.put('/api/admin/staff/:id/status', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const { id } = req.params;
+    const status = ((req.body && req.body.status) || '').toUpperCase();
+    if (!['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'].includes(status)) {
+        return bad(res, 'Invalid status. Must be PENDING, APPROVED, REJECTED, or SUSPENDED.');
+    }
+    const staff = (db.staff || []).find(s => s.id === id);
+    if (!staff) return res.status(404).json({ success: false, error: 'Bus Staff account not found' });
+    staff.status = status;
+    save();
+    res.json({ success: true, message: `Bus Staff ${staff.fullName} status updated to ${status}.`, staff: sanitizeStaff(staff) });
+});
+
+app.put('/api/admin/staff/:id/assign', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const { id } = req.params;
+    const { assignedBus, assignedRoute, shift, city } = req.body || {};
+    const staff = (db.staff || []).find(s => s.id === id);
+    if (!staff) return res.status(404).json({ success: false, error: 'Bus Staff account not found' });
+    if (assignedBus !== undefined) staff.assignedBus = assignedBus;
+    if (assignedRoute !== undefined) staff.assignedRoute = assignedRoute;
+    if (shift !== undefined) staff.shift = shift;
+    if (city !== undefined) staff.city = city;
+    save();
+    res.json({ success: true, message: `Assigned ${staff.fullName} to Bus ${staff.assignedBus}, Route ${staff.assignedRoute} (${staff.shift}).`, staff: sanitizeStaff(staff) });
 });
 
 app.post('/api/auth/send-otp', (req, res) => {
