@@ -750,6 +750,17 @@ main {
   margin-bottom: 2.2rem;
 }
 
+.charts-container {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+@media (max-width: 900px) {
+  .charts-container {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 .stat-card {
   display: flex;
   align-items: center;

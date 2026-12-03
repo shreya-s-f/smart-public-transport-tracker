@@ -490,20 +490,25 @@
         <h2 class="animate-fade-in-up delay-3" style="margin-bottom: 1.2rem;">
             <i class="fa-solid fa-chart-column" style="color: var(--accent-color);"></i> Passenger Traffic & Peak Performance
         </h2>
-        <div class="dashboard-grid" style="grid-template-columns: 2fr 1fr; margin-bottom: 3rem;">
-            <div class="glass-card animate-fade-in-up delay-3">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                    <h3 style="font-size: 1.1rem; color: var(--text-secondary);"><i class="fa-solid fa-chart-area"></i> Weekly Transit Ridership</h3>
-                    <span style="font-size: 0.8rem; color: var(--success-color); font-weight: 600;"><i class="fa-solid fa-arrow-trend-up"></i> +14.2% vs last week</span>
+        <div class="dashboard-grid charts-container" style="grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1.5rem; margin-bottom: 3rem; align-items: stretch;">
+            <div class="glass-card animate-fade-in-up delay-3" style="padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.1rem; gap: 0.5rem; flex-wrap: wrap;">
+                    <h3 style="font-size: 1.05rem; margin: 0; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem;"><i class="fa-solid fa-chart-area" style="color: #3b82f6;"></i> Weekly Transit Ridership</h3>
+                    <span style="font-size: 0.8rem; color: var(--success-color); font-weight: 700; background: rgba(16, 185, 129, 0.12); padding: 0.25rem 0.65rem; border-radius: 999px;"><i class="fa-solid fa-arrow-trend-up"></i> +14.2% vs last week</span>
                 </div>
-                <canvas id="ridershipChart" height="180"></canvas>
+                <div style="position: relative; width: 100%; height: 270px;">
+                    <canvas id="ridershipChart"></canvas>
+                </div>
             </div>
             
-            <div class="glass-card animate-fade-in-up delay-3">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                    <h3 style="font-size: 1.1rem; color: var(--text-secondary);"><i class="fa-solid fa-stopwatch"></i> Peak Hours Delay (mins)</h3>
+            <div class="glass-card animate-fade-in-up delay-3" style="padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.1rem; gap: 0.5rem; flex-wrap: wrap;">
+                    <h3 style="font-size: 1.05rem; margin: 0; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem;"><i class="fa-solid fa-stopwatch" style="color: #f59e0b;"></i> Peak Hours Delay (mins)</h3>
+                    <span style="font-size: 0.78rem; color: var(--text-secondary); font-weight: 600;">Avg Corridor Delay</span>
                 </div>
-                <canvas id="delayChart" height="220"></canvas>
+                <div style="position: relative; width: 100%; height: 270px;">
+                    <canvas id="delayChart"></canvas>
+                </div>
             </div>
         </div>
 
@@ -1405,8 +1410,15 @@
 
         // Initialize Charts
         function initDashboardCharts(city) {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            const tickColor = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.06)';
+
             const ctx1 = document.getElementById('ridershipChart');
             if (ctx1 && window.Chart) {
+                if (window._ridershipChartInstance) {
+                    window._ridershipChartInstance.destroy();
+                }
                 const multipliers = {
                     'Delhi': 1.4,
                     'Mumbai': 1.8,
@@ -1419,7 +1431,7 @@
                 const m = multipliers[city] || 1;
                 const weeklyData = [12000, 19000, 15000, 17000, 22000, 31000, 26000].map(v => Math.round(v * m));
 
-                new Chart(ctx1, {
+                window._ridershipChartInstance = new Chart(ctx1, {
                     type: 'line',
                     data: {
                         labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
@@ -1430,18 +1442,22 @@
                             borderWidth: 3,
                             tension: 0.35,
                             fill: true,
-                            backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                            backgroundColor: 'rgba(59, 130, 246, 0.14)',
                             pointBackgroundColor: '#3b82f6',
+                            pointBorderColor: '#ffffff',
+                            pointBorderWidth: 2,
                             pointRadius: 4,
                             pointHoverRadius: 6
                         }]
                     },
-                    options: { 
+                    options: {
                         responsive: true,
-                        plugins: { 
+                        maintainAspectRatio: false,
+                        layout: { padding: { top: 8, right: 10, bottom: 2, left: 2 } },
+                        plugins: {
                             legend: { display: false },
                             tooltip: {
-                                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                                backgroundColor: 'rgba(15, 23, 42, 0.92)',
                                 titleColor: '#fff',
                                 bodyColor: '#cbd5e1',
                                 padding: 10,
@@ -1449,8 +1465,15 @@
                             }
                         },
                         scales: {
-                            x: { grid: { color: 'rgba(255, 255, 255, 0.05)' } },
-                            y: { grid: { color: 'rgba(255, 255, 255, 0.05)' } }
+                            x: {
+                                grid: { color: gridColor },
+                                ticks: { color: tickColor, font: { size: 11 } }
+                            },
+                            y: {
+                                beginAtZero: false,
+                                grid: { color: gridColor },
+                                ticks: { color: tickColor, font: { size: 11 } }
+                            }
                         }
                     }
                 });
@@ -1458,23 +1481,57 @@
 
             const ctx2 = document.getElementById('delayChart');
             if (ctx2 && window.Chart) {
-                new Chart(ctx2, {
+                if (window._delayChartInstance) {
+                    window._delayChartInstance.destroy();
+                }
+                const cityDelays = {
+                    'Delhi': [14, 4, 22],
+                    'Mumbai': [18, 6, 25],
+                    'Bangalore': [16, 5, 24],
+                    'Bagalkot': [5, 2, 8],
+                    'Hyderabad': [12, 4, 19],
+                    'Chennai': [11, 3, 17],
+                    'Pune': [13, 4, 20]
+                };
+                const delayData = cityDelays[city] || [14, 4, 22];
+
+                window._delayChartInstance = new Chart(ctx2, {
                     type: 'bar',
                     data: {
-                        labels: ['8 AM (Morning Peak)', '1 PM (Off-Peak)', '6 PM (Evening Rush)'],
+                        labels: ['8 AM (Morning)', '1 PM (Off-Peak)', '6 PM (Evening)'],
                         datasets: [{
                             label: 'Avg Delay (mins)',
-                            data: [14, 4, 22],
+                            data: delayData,
                             backgroundColor: ['#ef4444', '#10b981', '#f59e0b'],
-                            borderRadius: 8
+                            borderRadius: 8,
+                            maxBarThickness: 56
                         }]
                     },
-                    options: { 
-                        responsive: true, 
-                        plugins: { legend: { display: false } },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        layout: { padding: { top: 8, right: 10, bottom: 2, left: 2 } },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.92)',
+                                titleColor: '#fff',
+                                bodyColor: '#cbd5e1',
+                                padding: 10,
+                                cornerRadius: 8
+                            }
+                        },
                         scales: {
-                            x: { grid: { display: false } },
-                            y: { grid: { color: 'rgba(255, 255, 255, 0.05)' } }
+                            x: {
+                                grid: { display: false },
+                                ticks: { color: tickColor, font: { size: 11 } }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                suggestedMax: 25,
+                                grid: { color: gridColor },
+                                ticks: { color: tickColor, font: { size: 11 } }
+                            }
                         }
                     }
                 });
@@ -1525,7 +1582,18 @@
             renderHomeBreakdownFeed();
             const citySel = document.querySelector('.city-selector');
             if (citySel) {
-                citySel.addEventListener('change', () => setTimeout(renderHomeBreakdownFeed, 100));
+                citySel.addEventListener('change', (e) => {
+                    setTimeout(() => {
+                        renderHomeBreakdownFeed();
+                        initDashboardCharts(e.target.value || localStorage.getItem('spt-city') || 'Delhi');
+                    }, 100);
+                });
+            }
+            const themeBtn = document.getElementById('theme-toggle');
+            if (themeBtn) {
+                themeBtn.addEventListener('click', () => {
+                    setTimeout(() => initDashboardCharts(localStorage.getItem('spt-city') || 'Delhi'), 50);
+                });
             }
         });
     </script>

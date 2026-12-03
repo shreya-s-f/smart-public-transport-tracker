@@ -55,14 +55,10 @@ if (gs) {
 
 /* new sections */
 const main = $('main');
-const feats = [['satellite-dish', 'Live GPS radar', 'Watch every bus glide along real road curves, refreshed every 3 seconds.', '#3b82f6'], ['route', 'Smart journey planner', 'Door-to-door plans with transfers, walking steps and exact fares.', '#10b981'], ['shield-heart', 'SOS safety shield', 'One-tap panic beacon plus live ride sharing with trusted contacts.', '#ef4444'], ['qrcode', 'QR e-tickets', 'Contactless passes and wallet top-ups. No queues, no paper.', '#8b5cf6'], ['bell', 'Instant alerts', 'Diversion and delay pings the moment your route changes.', '#f59e0b'], ['leaf', 'Carbon tracker', 'See the CO₂ you save with every ride you take.', '#0ea5e9']];
 const rank = [['Bagalkot', 97], ['Hyderabad', 95], ['Delhi', 94], ['Chennai', 93], ['Mumbai', 92], ['Bangalore', 91], ['Pune', 90]];
 const says = [['Aditi, Pune', 'The live radar is spot on. I stopped waiting at the stop and leave home when the bus is 4 minutes away.'], ['Ravi, Bangalore', 'Planner found a transfer I never knew existed. Saves me 15 minutes every morning.'], ['Meera, Delhi', 'The SOS shield and live ride sharing make late commutes feel far safer.'], ['Kiran, Bagalkot', 'QR tickets mean no more fumbling for change. Clean and quick.'], ['Farhan, Hyderabad', 'The delay alerts alone are worth it. Rainy days are finally predictable.']];
-const faq = [['Is the bus location really live?', 'Positions refresh every few seconds and follow actual road geometry through the OSRM routing engine.'], ['How are fares calculated?', 'A base fare plus a per-kilometre rate for the mode you choose. The estimator above shows it instantly.'], ['Can I share my ride with family?', 'Yes. Open the Safety Hub to send live vehicle coordinates and ETA over WhatsApp or SMS.'], ['Which cities are supported?', 'Delhi, Mumbai, Bangalore, Bagalkot, Hyderabad, Chennai and Pune. Switch from the top bar or press Ctrl + K.']];
 const card = t => `<div class="glass-card tcard"><div class="stars">${'<i class="fa-solid fa-star"></i>'.repeat(5)}</div><p>${t[1]}</p><small>${t[0]}</small></div>`;
 const html = `
-<h2 class="sec-title rv"><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--ac)"></i> Everything your commute needs</h2>
-<div class="feat-grid">${feats.map(f => `<div class="glass-card feat rv"><div class="ic" style="background:${f[3]}26;color:${f[3]}"><i class="fa-solid fa-${f[0]}"></i></div><h4>${f[1]}</h4><p>${f[2]}</p></div>`).join('')}</div>
 <h2 class="sec-title rv"><i class="fa-solid fa-calculator" style="color:var(--ac)"></i> Fare &amp; time estimator</h2>
 <div class="glass-card fare-wrap rv"><div><p style="margin:0;color:var(--text-secondary)">Pick a ride type and drag the distance. Figures are demo estimates.</p>
 <div class="mode-tabs"><button class="on" data-m="bus">City bus</button><button data-m="ev">Electric AC</button><button data-m="feeder">Metro feeder</button></div>
@@ -72,8 +68,6 @@ const html = `
 <div class="glass-card rv" style="padding:1.6rem" id="lb">${rank.map(r => `<div class="lb-row"><strong>${r[0]}</strong><div class="lb-bar"><i data-w="${r[1]}"></i></div><span>${r[1]}%</span></div>`).join('')}</div>
 <h2 class="sec-title rv"><i class="fa-solid fa-heart" style="color:#ef4444"></i> Loved by commuters</h2>
 <div class="marquee rv"><div class="marquee-track">${says.concat(says).map(card).join('')}</div></div>
-<h2 class="sec-title rv"><i class="fa-solid fa-circle-question" style="color:var(--ac)"></i> Quick answers</h2>
-<div class="faq rv">${faq.map(f => `<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('')}</div>
 <div class="cta rv"><h2 style="margin:0 0 .4rem">Get service alerts in your inbox</h2><p style="margin:0;color:var(--text-secondary)">Delays, diversions and new routes for your city. No spam.</p>
 <form id="news"><input type="email" required placeholder="you@example.com" aria-label="Email"><button class="btn-primary" type="submit">Subscribe</button></form>
 <div style="margin-top: 0.65rem; font-size: 0.8rem; color: var(--text-secondary); text-align: center;">
