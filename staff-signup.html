@@ -222,22 +222,40 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ fullName, email, phone, employeeId, password, confirmPassword, staffType, city })
                 });
-                const data = await res.json();
-                if (res.ok && data.success) {
-                    alertBox.className = 'alert-box success';
-                    alertBox.innerHTML = `<strong><i class="fa-solid fa-clock"></i> Pending Approval:</strong> ${data.message}`;
-                    document.getElementById('staff-signup-form').reset();
-                } else {
-                    alertBox.className = 'alert-box error';
-                    alertBox.textContent = data.error || 'Registration failed.';
+                const ct = res.headers.get('content-type') || '';
+                if (ct.includes('application/json')) {
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        alertBox.className = 'alert-box success';
+                        alertBox.innerHTML = `<strong><i class="fa-solid fa-clock"></i> Pending Approval:</strong> ${data.message}`;
+                        document.getElementById('staff-signup-form').reset();
+                    } else {
+                        alertBox.className = 'alert-box error';
+                        alertBox.textContent = data.error || 'Registration failed.';
+                    }
+                    return;
                 }
-            } catch (err) {
+            } catch (err) {}
+
+            // Static / offline fallback
+            let list = [];
+            try { list = JSON.parse(localStorage.getItem('spt-staff-accounts')) || []; } catch (e) {}
+            if (list.some(s => (s.email || '').toLowerCase() === email.toLowerCase())) {
                 alertBox.className = 'alert-box error';
-                alertBox.textContent = 'Unable to connect to Transit.IN backend server.';
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Bus Staff Account';
+                alertBox.textContent = 'A Bus Staff account with this email already exists.';
+            } else {
+                list.unshift({
+                    id: 'STAFF-' + Date.now().toString(36).toUpperCase().slice(-5),
+                    fullName, email, phone, employeeId, password, staffType, city,
+                    status: 'PENDING', assignedBus: null, assignedRoute: null, shift: null
+                });
+                localStorage.setItem('spt-staff-accounts', JSON.stringify(list));
+                alertBox.className = 'alert-box success';
+                alertBox.innerHTML = '<strong><i class="fa-solid fa-clock"></i> Pending Approval:</strong> Your bus staff account has been created successfully. Please wait for admin approval.';
+                document.getElementById('staff-signup-form').reset();
             }
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Bus Staff Account';
         });
     </script>
 </body>

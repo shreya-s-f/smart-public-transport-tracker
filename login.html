@@ -527,19 +527,16 @@
             }
         }
 
-        // Select Role: Passenger vs Driver vs Admin
+        // Select Role: Passenger vs Bus Staff vs Admin
         function selectRole(role) {
             currentRole = role;
             const passPill = document.getElementById('role-pill-passenger');
+            const staffPill = document.getElementById('role-pill-staff');
             const adminPill = document.getElementById('role-pill-admin');
             const emailInput = document.getElementById('signin-email');
             const passInput = document.getElementById('signin-password');
             const submitBtn = document.getElementById('signin-submit-btn');
             const methodBar = document.getElementById('signin-method-bar');
-
-            const passPill = document.getElementById('role-pill-passenger');
-            const staffPill = document.getElementById('role-pill-staff');
-            const adminPill = document.getElementById('role-pill-admin');
 
             [passPill, staffPill, adminPill].forEach(p => { if (p) p.classList.remove('active'); });
 
@@ -681,27 +678,70 @@
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ email, password, role: 'BUS_STAFF' })
                     });
-                    const data = await res.json();
-                    if (res.ok && data.success) {
-                        loginSuccess({
-                            name: data.user.fullName,
-                            email: data.user.email,
-                            phone: data.user.phone,
-                            city: data.user.city || 'Bangalore',
-                            role: 'BUS_STAFF',
-                            staffType: data.user.staffType,
-                            staffStatus: data.user.status,
-                            token: data.token
-                        });
-                        return;
-                    } else {
-                        alert(data.error || 'Bus Staff login failed.');
+                    const contentType = res.headers.get('content-type') || '';
+                    if (contentType.includes('application/json')) {
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            loginSuccess({
+                                name: data.user.fullName,
+                                email: data.user.email,
+                                phone: data.user.phone,
+                                city: data.user.city || 'Bangalore',
+                                role: 'BUS_STAFF',
+                                staffType: data.user.staffType,
+                                staffStatus: data.user.status,
+                                token: data.token
+                            });
+                            return;
+                        } else {
+                            alert(data.error || 'Bus Staff login failed.');
+                            return;
+                        }
+                    }
+                } catch (err) {}
+
+                // Static / offline fallback for Bus Staff demo & local registrations
+                let localStaff = [];
+                try { localStaff = JSON.parse(localStorage.getItem('spt-staff-accounts')) || []; } catch (e) {}
+                const matchedStaff = localStaff.find(s => (s.email || '').toLowerCase() === email.toLowerCase());
+                if (matchedStaff) {
+                    if (matchedStaff.password !== password) {
+                        alert('Invalid password for Bus Staff account.');
                         return;
                     }
-                } catch (err) {
-                    alert('Unable to reach Transit.IN server for Bus Staff verification.');
+                    if (matchedStaff.status !== 'APPROVED') {
+                        alert(matchedStaff.status === 'PENDING'
+                            ? 'Your bus staff account is pending admin approval.'
+                            : `Your bus staff account is currently ${matchedStaff.status}. Contact Transit Admin.`);
+                        return;
+                    }
+                    loginSuccess({
+                        name: matchedStaff.fullName,
+                        email: matchedStaff.email,
+                        phone: matchedStaff.phone,
+                        city: matchedStaff.city || 'Bangalore',
+                        role: 'BUS_STAFF',
+                        staffType: matchedStaff.staffType,
+                        staffStatus: 'APPROVED',
+                        token: 'STAFF-LOCAL-' + Date.now()
+                    });
                     return;
                 }
+                if (email.toLowerCase() === 'rahul.driver@transit.in' && password === 'staff123') {
+                    loginSuccess({
+                        name: 'Rahul Sharma',
+                        email: 'rahul.driver@transit.in',
+                        phone: '+91 98450 11223',
+                        city: 'Bangalore',
+                        role: 'BUS_STAFF',
+                        staffType: 'DRIVER',
+                        staffStatus: 'APPROVED',
+                        token: 'STAFF-DEMO-' + Date.now()
+                    });
+                    return;
+                }
+                alert('Invalid Bus Staff credentials or account not approved yet.');
+                return;
             }
 
             // Passenger Logic
@@ -738,8 +778,8 @@
 
                 if (user && user.password === password) {
                     loginSuccess({ ...user, role: 'PASSENGER', token: 'PASSENGER-LOCAL' });
-                } else if (email === 'shreya@gmail.com' && password === '123456') {
-                    loginSuccess({ name: 'Shreya', email, phone: '+91 98765 43210', city: 'Delhi', role: 'PASSENGER', token: 'PASSENGER-DEMO' });
+                } else if ((email === 'shreya@gmail.com' && password === '123456') || (email === 'shreya.f@example.com' && password === 'password123')) {
+                    loginSuccess({ name: 'Shreya Fakirapur', email, phone: '+91 98765 43210', city: 'Delhi', role: 'PASSENGER', token: 'PASSENGER-DEMO' });
                 } else {
                     alert('Invalid credentials. Please check your email and password or Sign Up!');
                 }
@@ -1015,6 +1055,13 @@
                 }
             }, 400);
         }
+        // Pre-select role from URL query (?role=ADMIN or ?role=BUS_STAFF)
+        document.addEventListener('DOMContentLoaded', () => {
+            const p = new URLSearchParams(window.location.search);
+            const r = (p.get('role') || '').toUpperCase();
+            if (r === 'ADMIN') selectRole('admin');
+            else if (r === 'BUS_STAFF' || r === 'STAFF') selectRole('staff');
+        });
     </script>
     <script src="js/transit-3d-bg.js" defer></script>
 </body>
