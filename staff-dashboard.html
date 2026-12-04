@@ -13,9 +13,15 @@
     <script src="js/backend-api.js"></script>
     <script src="js/breakdown-engine.js"></script>
     <style>
+        /* Align main content edge-to-edge with the TRANSIT.IN top navbar */
+        main {
+            padding: 1.5rem 0 !important;
+            width: min(97%, 1680px) !important;
+            max-width: 1680px !important;
+        }
         .staff-shell {
             width: 100%;
-            max-width: 1200px;
+            max-width: 100%;
             margin: 0 auto;
         }
         .info-grid {
@@ -80,18 +86,78 @@
             padding: 1.25rem;
             margin-bottom: 1.25rem;
         }
-        .profile-detail-grid {
+
+        /* Bus Staff Profile Layout (Aligned to Main Bar, Row-by-Row Details & Photo) */
+        .staff-profile-layout {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            grid-template-columns: 340px minmax(0, 1fr);
+            gap: 1.5rem;
+            align-items: start;
+        }
+        .staff-avatar-frame {
+            width: 128px;
+            height: 128px;
+            border-radius: 50%;
+            margin: 0 auto 1rem auto;
+            border: 3px solid var(--accent-color);
+            background: rgba(59, 130, 246, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+            box-shadow: 0 8px 24px rgba(59, 130, 246, 0.25);
+        }
+        .staff-avatar-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .detail-row-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.85rem 1.1rem;
+            border-radius: 12px;
+            background: rgba(59, 130, 246, 0.04);
+            border: 1px solid var(--card-border);
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+        .detail-row-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+        }
+        .detail-row-value {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            text-align: right;
+        }
+        .edit-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 1rem;
         }
         @media (max-width: 960px) {
             .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .action-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .staff-profile-layout { grid-template-columns: 1fr; }
         }
-        @media (max-width: 560px) {
+        @media (max-width: 600px) {
             .info-grid { grid-template-columns: 1fr; }
             .action-stack { grid-template-columns: 1fr; }
+            .edit-grid { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -147,7 +213,7 @@
                 <!-- Automatic Possible Incident Banner -->
                 <div id="possible-incident-container"></div>
 
-                <!-- Assigned Vehicle, Route & GPS Status (3 x 2 Grid matching main bar width) -->
+                <!-- Assigned Vehicle, Route & GPS Status (3 x 2 Grid aligned to main bar) -->
                 <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem;">
                     <div class="info-grid">
                         <div class="info-box">
@@ -204,62 +270,181 @@
                 <div id="active-staff-incident-panel"></div>
             </div>
 
-            <!-- VIEW 2: BUS STAFF PROFILE -->
+            <!-- VIEW 2: BUS STAFF PROFILE (Aligned to Main Bar, Photo Upload & Editable Details) -->
             <div id="staff-profile-view" style="display: none;">
                 <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-                    <div style="display: flex; align-items: center; gap: 1.1rem;">
-                        <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(59, 130, 246, 0.16); color: var(--accent-color); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: 800; border: 2px solid rgba(59, 130, 246, 0.35);">
-                            <i class="fa-solid fa-user-tie"></i>
+                    <div>
+                        <span class="route-number" style="background: rgba(59, 130, 246, 0.14); color: var(--accent-color); margin-bottom: 0.35rem; display: inline-block;">
+                            <i class="fa-solid fa-id-badge"></i> BUS STAFF PROFILE
+                        </span>
+                        <h2 style="margin: 0; font-size: 1.45rem; color: var(--text-primary);">Driver / Conductor Profile &amp; Duty Details</h2>
+                    </div>
+                    <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                        <button type="button" id="toggle-edit-profile-btn" onclick="toggleStaffProfileEdit()" class="btn-primary" style="padding: 0.55rem 1.1rem; font-size: 0.88rem; border-radius: 10px; cursor: pointer;">
+                            <i class="fa-solid fa-pen-to-square"></i> Edit Profile
+                        </button>
+                        <button type="button" onclick="switchStaffView('console')" class="sim-btn" style="padding: 0.55rem 1rem; cursor: pointer;">
+                            <i class="fa-solid fa-arrow-left"></i> Back to Console
+                        </button>
+                    </div>
+                </div>
+
+                <div class="staff-profile-layout">
+                    <!-- Left Card: Photo Upload, Identity & Duty Summary -->
+                    <div class="glass-card animate-fade-in-up" style="text-align: center;">
+                        <div class="staff-avatar-frame" id="staff-avatar-preview">
+                            <i class="fa-solid fa-user-tie" style="font-size: 3.2rem; color: var(--accent-color);"></i>
                         </div>
-                        <div>
-                            <h2 style="margin: 0 0 0.25rem 0; font-size: 1.45rem; color: var(--text-primary);" id="prof-fullname">Rahul Sharma</h2>
-                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                                <span class="route-number" style="background: rgba(59, 130, 246, 0.14); color: var(--accent-color);" id="prof-stafftype">DRIVER</span>
-                                <span class="route-number" style="background: rgba(16, 185, 129, 0.14); color: var(--success-color);" id="prof-status">APPROVED</span>
+
+                        <h3 style="margin: 0 0 0.3rem 0; font-size: 1.3rem; color: var(--text-primary);" id="prof-fullname">Rahul Sharma</h3>
+                        <div style="display: flex; justify-content: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+                            <span class="route-number" style="background: rgba(59, 130, 246, 0.14); color: var(--accent-color);" id="prof-stafftype">DRIVER</span>
+                            <span class="route-number" style="background: rgba(16, 185, 129, 0.14); color: var(--success-color);" id="prof-status">APPROVED</span>
+                        </div>
+
+                        <input type="file" id="staff-photo-input" accept="image/png, image/jpeg, image/webp" style="display: none;" onchange="handleStaffPhotoUpload(event)">
+                        <div style="display: flex; gap: 0.5rem; justify-content: center; margin-bottom: 1.25rem; flex-wrap: wrap;">
+                            <button type="button" onclick="document.getElementById('staff-photo-input').click()" class="sim-btn" style="padding: 0.45rem 0.85rem; font-size: 0.82rem; color: var(--accent-color); border-color: rgba(59,130,246,0.35); cursor: pointer;">
+                                <i class="fa-solid fa-camera"></i> Upload Photo
+                            </button>
+                            <button type="button" onclick="removeStaffPhoto()" class="sim-btn" style="padding: 0.45rem 0.85rem; font-size: 0.82rem; color: var(--danger-color); border-color: rgba(239,68,68,0.3); cursor: pointer;">
+                                <i class="fa-solid fa-trash"></i> Remove
+                            </button>
+                        </div>
+
+                        <div style="text-align: left; border-top: 1px solid var(--card-border); padding-top: 1rem;">
+                            <div class="info-label">Official Duty Assignment (Admin Managed)</div>
+                            <div class="detail-row-list" style="margin-top: 0.5rem;">
+                                <div class="detail-row" style="padding: 0.65rem 0.85rem;">
+                                    <span class="detail-row-label"><i class="fa-solid fa-bus"></i> Bus</span>
+                                    <span class="detail-row-value" id="prof-bus">—</span>
+                                </div>
+                                <div class="detail-row" style="padding: 0.65rem 0.85rem;">
+                                    <span class="detail-row-label"><i class="fa-solid fa-route"></i> Route</span>
+                                    <span class="detail-row-value" id="prof-route">—</span>
+                                </div>
+                                <div class="detail-row" style="padding: 0.65rem 0.85rem;">
+                                    <span class="detail-row-label"><i class="fa-solid fa-clock"></i> Shift</span>
+                                    <span class="detail-row-value" id="prof-shift">—</span>
+                                </div>
                             </div>
                         </div>
                     </div>
-                    <button onclick="switchStaffView('console')" class="sim-btn" style="padding: 0.55rem 1rem; cursor: pointer;">
-                        <i class="fa-solid fa-arrow-left"></i> Back to Staff Console
-                    </button>
-                </div>
 
-                <div class="glass-card animate-fade-in-up">
-                    <h3 style="margin: 0 0 1.1rem 0; font-size: 1.12rem; color: var(--text-primary);">
-                        <i class="fa-solid fa-id-badge" style="color: var(--accent-color);"></i> Bus Staff Information &amp; Duty Assignment
-                    </h3>
-                    <div class="profile-detail-grid">
-                        <div class="info-box">
-                            <div class="info-label">Employee / Staff ID</div>
-                            <div class="info-val" id="prof-empid">—</div>
+                    <!-- Right Card: Complete One-by-One Details & Edit Form -->
+                    <div class="glass-card animate-fade-in-up">
+                        <!-- Read Mode: Clean Row-by-Row Details -->
+                        <div id="staff-profile-read-mode">
+                            <h3 style="margin: 0 0 1rem 0; font-size: 1.15rem; color: var(--text-primary);">
+                                <i class="fa-solid fa-address-card" style="color: var(--accent-color);"></i> Complete Bus Staff Information
+                            </h3>
+                            <div class="detail-row-list">
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-id-card-clip" style="color: var(--accent-color);"></i> Employee / Staff ID</span>
+                                    <span class="detail-row-value" id="prof-empid">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-user" style="color: var(--accent-color);"></i> Full Name</span>
+                                    <span class="detail-row-value" id="prof-name-row">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-envelope" style="color: var(--accent-color);"></i> Official Email</span>
+                                    <span class="detail-row-value" id="prof-email">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-phone" style="color: var(--accent-color);"></i> Mobile Number</span>
+                                    <span class="detail-row-value" id="prof-phone">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-city" style="color: var(--accent-color);"></i> Operating City</span>
+                                    <span class="detail-row-value" id="prof-city">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-id-badge" style="color: var(--accent-color);"></i> Driving License / Conductor Badge No.</span>
+                                    <span class="detail-row-value" id="prof-license">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-briefcase" style="color: var(--accent-color);"></i> Years of Service / Experience</span>
+                                    <span class="detail-row-value" id="prof-experience">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-warehouse" style="color: var(--accent-color);"></i> Home Depot / Station</span>
+                                    <span class="detail-row-value" id="prof-depot">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-kit-medical" style="color: #ef4444;"></i> Emergency Contact</span>
+                                    <span class="detail-row-value" id="prof-emergency">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-note-sticky" style="color: var(--accent-color);"></i> Duty Bio / Notes</span>
+                                    <span class="detail-row-value" id="prof-bio" style="max-width: 420px; font-weight: 500;">—</span>
+                                </div>
+                                <div class="detail-row">
+                                    <span class="detail-row-label"><i class="fa-solid fa-shield-halved" style="color: var(--success-color);"></i> System Role</span>
+                                    <span class="detail-row-value">BUS_STAFF</span>
+                                </div>
+                            </div>
                         </div>
-                        <div class="info-box">
-                            <div class="info-label">Official Email</div>
-                            <div class="info-val" id="prof-email" style="font-size: 0.95rem;">—</div>
-                        </div>
-                        <div class="info-box">
-                            <div class="info-label">Phone Number</div>
-                            <div class="info-val" id="prof-phone">—</div>
-                        </div>
-                        <div class="info-box">
-                            <div class="info-label">Operating City</div>
-                            <div class="info-val" id="prof-city">—</div>
-                        </div>
-                        <div class="info-box">
-                            <div class="info-label">Assigned Bus</div>
-                            <div class="info-val" id="prof-bus">—</div>
-                        </div>
-                        <div class="info-box">
-                            <div class="info-label">Assigned Route</div>
-                            <div class="info-val" id="prof-route">—</div>
-                        </div>
-                        <div class="info-box">
-                            <div class="info-label">Duty Shift</div>
-                            <div class="info-val" id="prof-shift">—</div>
-                        </div>
-                        <div class="info-box">
-                            <div class="info-label">Account Role</div>
-                            <div class="info-val">BUS_STAFF</div>
+
+                        <!-- Edit Mode: Editable Staff Details Form -->
+                        <div id="staff-profile-edit-mode" style="display: none;">
+                            <h3 style="margin: 0 0 1rem 0; font-size: 1.15rem; color: var(--accent-color);">
+                                <i class="fa-solid fa-pen-to-square"></i> Edit Bus Staff Details
+                            </h3>
+                            <form id="staff-profile-edit-form" onsubmit="saveStaffProfile(event)">
+                                <div class="edit-grid">
+                                    <div class="form-group">
+                                        <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">Full Name</label>
+                                        <input type="text" id="edit-prof-name" class="search-input" style="width:100%; box-sizing:border-box;" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">Mobile Number</label>
+                                        <input type="tel" id="edit-prof-phone" class="search-input" style="width:100%; box-sizing:border-box;" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">Operating City</label>
+                                        <select id="edit-prof-city" class="search-input" style="width:100%; box-sizing:border-box;">
+                                            <option value="Bangalore">Bangalore</option>
+                                            <option value="Delhi">Delhi</option>
+                                            <option value="Mumbai">Mumbai</option>
+                                            <option value="Bagalkot">Bagalkot</option>
+                                            <option value="Hyderabad">Hyderabad</option>
+                                            <option value="Chennai">Chennai</option>
+                                            <option value="Pune">Pune</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">License / Conductor Badge No.</label>
+                                        <input type="text" id="edit-prof-license" class="search-input" style="width:100%; box-sizing:border-box;" placeholder="e.g. KA01-DL-2019004512">
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">Years of Experience</label>
+                                        <input type="text" id="edit-prof-exp" class="search-input" style="width:100%; box-sizing:border-box;" placeholder="e.g. 6 Years">
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">Home Depot / Station</label>
+                                        <input type="text" id="edit-prof-depot" class="search-input" style="width:100%; box-sizing:border-box;" placeholder="e.g. Shantinagar BMTC Depot">
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">Emergency Contact Name</label>
+                                        <input type="text" id="edit-prof-emg-name" class="search-input" style="width:100%; box-sizing:border-box;" placeholder="e.g. Anita Sharma">
+                                    </div>
+                                    <div class="form-group">
+                                        <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">Emergency Contact Phone</label>
+                                        <input type="tel" id="edit-prof-emg-phone" class="search-input" style="width:100%; box-sizing:border-box;" placeholder="+91 98450 00000">
+                                    </div>
+                                </div>
+                                <div class="form-group" style="margin-top: 1rem;">
+                                    <label style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:0.3rem;">Duty Bio / Notes</label>
+                                    <textarea id="edit-prof-bio" class="search-input" style="width:100%; box-sizing:border-box;" rows="2" placeholder="Route experience, shift notes..."></textarea>
+                                </div>
+                                <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem;">
+                                    <button type="button" onclick="toggleStaffProfileEdit(false)" class="sim-btn" style="padding: 0.6rem 1.1rem; cursor: pointer;">Cancel</button>
+                                    <button type="submit" class="btn-primary" style="padding: 0.6rem 1.35rem; border-radius: 10px; cursor: pointer;">
+                                        <i class="fa-solid fa-floppy-disk"></i> Save Profile Changes
+                                    </button>
+                                </div>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -346,6 +531,7 @@
         let currentStaff = null;
         let currentIncidents = [];
         let currentCoords = { lat: 12.9177, lng: 77.6238 };
+        let isEditingProfile = false;
 
         function switchStaffView(view) {
             const consoleView = document.getElementById('staff-console-view');
@@ -399,6 +585,15 @@
         }
         function openServiceUpdateModal() { openModal('service-update-modal'); }
 
+        function mergeLocalStaffOverrides(staffObj) {
+            try {
+                const savedExtras = JSON.parse(localStorage.getItem('spt-staff-profile-extras') || '{}');
+                return { ...staffObj, ...savedExtras };
+            } catch (e) {
+                return staffObj;
+            }
+        }
+
         async function loadStaffDashboard() {
             let loadedFromServer = false;
             try {
@@ -413,7 +608,7 @@
                 if (res.ok && ct.includes('application/json')) {
                     const data = await res.json();
                     if (data && data.success) {
-                        currentStaff = data.staff;
+                        currentStaff = mergeLocalStaffOverrides(data.staff);
                         currentIncidents = data.activeIncidents || [];
                         loadedFromServer = true;
                     }
@@ -429,7 +624,7 @@
                     storedStaff = list.find(s => (s.email || '').toLowerCase() === em) || null;
                 } catch (e) {}
 
-                currentStaff = storedStaff || {
+                currentStaff = mergeLocalStaffOverrides(storedStaff || {
                     id: 'STAFF-101',
                     employeeId: 'EMP-KA-5001',
                     fullName: localStorage.getItem('spt-profile-name') || 'Rahul Sharma',
@@ -445,14 +640,30 @@
                     busStatus: localStorage.getItem('spt-staff-bus-status') || 'RUNNING',
                     currentLocation: 'Silk Board Road',
                     currentSpeed: 32,
+                    licenseNumber: 'KA01-DL-2019004512',
+                    experienceYears: '6 Years',
+                    homeDepot: 'Shantinagar Central Depot',
+                    emergencyName: 'Anita Sharma',
+                    emergencyPhone: '+91 98450 00112',
+                    bio: 'Senior Electric Corridor Pilot — Silk Board & Outer Ring Road.',
                     lastGpsAt: new Date().toISOString()
-                };
+                });
                 if (window.TransitBreakdownEngine) {
                     currentIncidents = await window.TransitBreakdownEngine.fetchBreakdowns({ activeOnly: true });
                 }
             }
 
             renderStaffDashboardUI();
+        }
+
+        function renderStaffAvatar(avatarData) {
+            const frame = document.getElementById('staff-avatar-preview');
+            if (!frame) return;
+            if (avatarData) {
+                frame.innerHTML = `<img src="${avatarData}" alt="Bus Staff Photo">`;
+            } else {
+                frame.innerHTML = `<i class="fa-solid fa-user-tie" style="font-size: 3.2rem; color: var(--accent-color);"></i>`;
+            }
         }
 
         function renderStaffDashboardUI() {
@@ -470,16 +681,34 @@
             document.getElementById('st-last-gps').textContent = `Last GPS sync: ${currentStaff.lastGpsAt ? new Date(currentStaff.lastGpsAt).toLocaleTimeString() : 'Standby'}`;
 
             // Populate Staff Profile view
+            renderStaffAvatar(currentStaff.avatar || localStorage.getItem('spt-staff-avatar'));
             document.getElementById('prof-fullname').textContent = currentStaff.fullName || 'Bus Staff';
             document.getElementById('prof-stafftype').textContent = currentStaff.staffType || 'DRIVER';
             document.getElementById('prof-status').textContent = currentStaff.status || 'APPROVED';
             document.getElementById('prof-empid').textContent = currentStaff.employeeId || 'EMP-KA-5001';
+            document.getElementById('prof-name-row').textContent = currentStaff.fullName || 'Rahul Sharma';
             document.getElementById('prof-email').textContent = currentStaff.email || 'staff@transit.in';
             document.getElementById('prof-phone').textContent = currentStaff.phone || '+91 98450 11223';
             document.getElementById('prof-city').textContent = currentStaff.city || 'Bangalore';
+            document.getElementById('prof-license').textContent = currentStaff.licenseNumber || 'KA01-DL-2019004512';
+            document.getElementById('prof-experience').textContent = currentStaff.experienceYears || '6 Years';
+            document.getElementById('prof-depot').textContent = currentStaff.homeDepot || 'Shantinagar Central Depot';
+            document.getElementById('prof-emergency').textContent = `${currentStaff.emergencyName || 'Anita Sharma'} (${currentStaff.emergencyPhone || '+91 98450 00112'})`;
+            document.getElementById('prof-bio').textContent = currentStaff.bio || 'Senior Transit.IN Bus Staff Operator';
             document.getElementById('prof-bus').textContent = currentStaff.assignedBus || 'Unassigned';
             document.getElementById('prof-route').textContent = currentStaff.assignedRoute || 'Unassigned';
             document.getElementById('prof-shift').textContent = currentStaff.shift || 'Not Scheduled';
+
+            // Pre-fill edit form
+            document.getElementById('edit-prof-name').value = currentStaff.fullName || '';
+            document.getElementById('edit-prof-phone').value = currentStaff.phone || '';
+            document.getElementById('edit-prof-city').value = currentStaff.city || 'Bangalore';
+            document.getElementById('edit-prof-license').value = currentStaff.licenseNumber || 'KA01-DL-2019004512';
+            document.getElementById('edit-prof-exp').value = currentStaff.experienceYears || '6 Years';
+            document.getElementById('edit-prof-depot').value = currentStaff.homeDepot || 'Shantinagar Central Depot';
+            document.getElementById('edit-prof-emg-name').value = currentStaff.emergencyName || 'Anita Sharma';
+            document.getElementById('edit-prof-emg-phone').value = currentStaff.emergencyPhone || '+91 98450 00112';
+            document.getElementById('edit-prof-bio').value = currentStaff.bio || '';
 
             if (currentStaff.latitude && currentStaff.longitude) {
                 currentCoords = { lat: currentStaff.latitude, lng: currentStaff.longitude };
@@ -527,6 +756,77 @@
             } else {
                 actEl.innerHTML = '';
             }
+        }
+
+        function toggleStaffProfileEdit(forceState) {
+            isEditingProfile = typeof forceState === 'boolean' ? forceState : !isEditingProfile;
+            document.getElementById('staff-profile-read-mode').style.display = isEditingProfile ? 'none' : 'block';
+            document.getElementById('staff-profile-edit-mode').style.display = isEditingProfile ? 'block' : 'none';
+            const btn = document.getElementById('toggle-edit-profile-btn');
+            if (btn) {
+                btn.innerHTML = isEditingProfile
+                    ? '<i class="fa-solid fa-eye"></i> View Details'
+                    : '<i class="fa-solid fa-pen-to-square"></i> Edit Profile';
+            }
+        }
+
+        function handleStaffPhotoUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const dataUrl = e.target.result;
+                if (currentStaff) currentStaff.avatar = dataUrl;
+                localStorage.setItem('spt-staff-avatar', dataUrl);
+                renderStaffAvatar(dataUrl);
+                await persistStaffProfile({ avatar: dataUrl });
+                showStaffMsg('Staff photo updated successfully!');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function removeStaffPhoto() {
+            if (currentStaff) currentStaff.avatar = null;
+            localStorage.removeItem('spt-staff-avatar');
+            renderStaffAvatar(null);
+            await persistStaffProfile({ avatar: null });
+            showStaffMsg('Staff photo removed.');
+        }
+
+        async function persistStaffProfile(updates) {
+            let extras = {};
+            try { extras = JSON.parse(localStorage.getItem('spt-staff-profile-extras') || '{}'); } catch (e) {}
+            const merged = { ...extras, ...updates };
+            localStorage.setItem('spt-staff-profile-extras', JSON.stringify(merged));
+            if (updates.fullName) localStorage.setItem('spt-profile-name', updates.fullName);
+
+            try {
+                await fetch(`${getApiBase()}/api/staff/profile`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', ...window.TransitAuth.getAuthHeaders() },
+                    body: JSON.stringify(updates)
+                });
+            } catch (e) {}
+        }
+
+        async function saveStaffProfile(e) {
+            e.preventDefault();
+            const updates = {
+                fullName: document.getElementById('edit-prof-name').value.trim(),
+                phone: document.getElementById('edit-prof-phone').value.trim(),
+                city: document.getElementById('edit-prof-city').value,
+                licenseNumber: document.getElementById('edit-prof-license').value.trim(),
+                experienceYears: document.getElementById('edit-prof-exp').value.trim(),
+                homeDepot: document.getElementById('edit-prof-depot').value.trim(),
+                emergencyName: document.getElementById('edit-prof-emg-name').value.trim(),
+                emergencyPhone: document.getElementById('edit-prof-emg-phone').value.trim(),
+                bio: document.getElementById('edit-prof-bio').value.trim()
+            };
+            currentStaff = { ...currentStaff, ...updates };
+            await persistStaffProfile(updates);
+            renderStaffDashboardUI();
+            toggleStaffProfileEdit(false);
+            showStaffMsg('Bus Staff profile details saved!');
         }
 
         async function startStaffTrip() {

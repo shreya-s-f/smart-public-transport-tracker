@@ -2445,6 +2445,31 @@ app.get('/api/staff/me', (req, res) => {
     });
 });
 
+app.put('/api/staff/profile', (req, res) => {
+    const auth = requireApprovedStaff(req, res);
+    if (!auth) return;
+    const st = auth.staff;
+    const b = req.body || {};
+
+    if (b.fullName) st.fullName = String(b.fullName).trim();
+    if (b.phone) st.phone = String(b.phone).trim();
+    if (b.city) st.city = String(b.city).trim();
+    if (b.licenseNumber !== undefined) st.licenseNumber = String(b.licenseNumber).trim();
+    if (b.experienceYears !== undefined) st.experienceYears = String(b.experienceYears).trim();
+    if (b.homeDepot !== undefined) st.homeDepot = String(b.homeDepot).trim();
+    if (b.emergencyName !== undefined) st.emergencyName = String(b.emergencyName).trim();
+    if (b.emergencyPhone !== undefined) st.emergencyPhone = String(b.emergencyPhone).trim();
+    if (b.bio !== undefined) st.bio = String(b.bio).trim();
+    if (b.avatar !== undefined) st.avatar = b.avatar;
+
+    save();
+    res.json({
+        success: true,
+        message: 'Bus Staff profile updated successfully.',
+        staff: sanitizeStaff(st)
+    });
+});
+
 app.post('/api/staff/trip/start', (req, res) => {
     const auth = requireApprovedStaff(req, res);
     if (!auth) return;
