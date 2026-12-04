@@ -347,7 +347,47 @@
         <!-- VIEW 2: SIGN UP REGISTRATION FORM         -->
         <!-- ========================================== -->
         <div id="view-signup" style="display: none;">
+            <!-- Sign Up Role Selector: Passenger vs Bus Staff vs Admin -->
+            <div class="role-pill-bar" style="margin-bottom: 1.1rem;">
+                <button type="button" id="signup-pill-passenger" class="role-pill active" onclick="selectSignupRole('passenger')">
+                    <i class="fa-solid fa-user"></i> Passenger
+                </button>
+                <button type="button" id="signup-pill-staff" class="role-pill" onclick="selectSignupRole('staff')">
+                    <i class="fa-solid fa-bus-simple"></i> Bus Staff
+                </button>
+                <button type="button" id="signup-pill-admin" class="role-pill" onclick="selectSignupRole('admin')">
+                    <i class="fa-solid fa-user-shield"></i> Admin
+                </button>
+            </div>
+
+            <div id="signup-status-banner" style="display: none; padding: 0.9rem 1rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.86rem; line-height: 1.45;"></div>
+
             <form id="signup-form">
+                <!-- Bus Staff Specific Fields -->
+                <div id="signup-staff-fields" style="display: none;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem;">
+                        <div class="auth-input-group">
+                            <label class="auth-label">Staff Type</label>
+                            <select id="signup-staff-type" class="auth-input" style="background: rgba(15, 23, 42, 0.85);">
+                                <option value="DRIVER">Driver</option>
+                                <option value="CONDUCTOR">Conductor</option>
+                            </select>
+                        </div>
+                        <div class="auth-input-group">
+                            <label class="auth-label">Employee / Staff ID</label>
+                            <input type="text" id="signup-emp-id" class="auth-input" placeholder="e.g. EMP-KA-5012">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Admin Specific Fields -->
+                <div id="signup-admin-fields" style="display: none;">
+                    <div class="auth-input-group">
+                        <label class="auth-label">Admin Authorization Passcode</label>
+                        <input type="password" id="signup-admin-passcode" class="auth-input" placeholder="Enter admin passcode (demo: admin123)">
+                    </div>
+                </div>
+
                 <div class="auth-input-group">
                     <label class="auth-label">Full Name</label>
                     <input type="text" id="signup-name" class="auth-input" placeholder="e.g. Shreya Fakirapur" required autocomplete="name">
@@ -388,13 +428,13 @@
                     </div>
                 </div>
 
-                <div style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.4rem;">
+                <div id="signup-info-note" style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.4rem;">
                     <i class="fa-solid fa-shield-halved" style="color: var(--accent-color);"></i>
-                    <span>A 6-digit email authentication code will be sent to verify your address.</span>
+                    <span id="signup-info-text">A 6-digit email authentication code will be sent to verify your address.</span>
                 </div>
 
                 <button type="submit" id="signup-submit-btn" class="btn-primary btn-pulse btn-full">
-                    Verify Email & Register <i class="fa-solid fa-arrow-right"></i>
+                    Verify Email &amp; Register as Passenger <i class="fa-solid fa-arrow-right"></i>
                 </button>
             </form>
         </div>
@@ -787,9 +827,63 @@
         });
 
         // ==============================================
-        // SIGN UP SUBMISSION
+        // SIGN UP ROLE SWITCHER & SUBMISSION
         // ==============================================
-        document.getElementById('signup-form').addEventListener('submit', (e) => {
+        let currentSignupRole = 'passenger';
+
+        function selectSignupRole(role) {
+            currentSignupRole = role;
+            const passPill = document.getElementById('signup-pill-passenger');
+            const staffPill = document.getElementById('signup-pill-staff');
+            const adminPill = document.getElementById('signup-pill-admin');
+            [passPill, staffPill, adminPill].forEach(p => { if (p) p.classList.remove('active'); });
+
+            const staffFields = document.getElementById('signup-staff-fields');
+            const adminFields = document.getElementById('signup-admin-fields');
+            const infoText = document.getElementById('signup-info-text');
+            const submitBtn = document.getElementById('signup-submit-btn');
+            const empInput = document.getElementById('signup-emp-id');
+            const adminCodeInput = document.getElementById('signup-admin-passcode');
+            const banner = document.getElementById('signup-status-banner');
+            if (banner) banner.style.display = 'none';
+
+            if (role === 'staff') {
+                if (staffPill) staffPill.classList.add('active');
+                if (staffFields) staffFields.style.display = 'block';
+                if (adminFields) adminFields.style.display = 'none';
+                if (empInput) empInput.setAttribute('required', 'true');
+                if (adminCodeInput) adminCodeInput.removeAttribute('required');
+                if (infoText) infoText.textContent = 'Bus Staff accounts require Admin approval before accessing the Staff Console.';
+                if (submitBtn) {
+                    submitBtn.innerHTML = 'Register as Bus Staff <i class="fa-solid fa-bus-simple"></i>';
+                    submitBtn.style.background = '#10b981';
+                }
+            } else if (role === 'admin') {
+                if (adminPill) adminPill.classList.add('active');
+                if (staffFields) staffFields.style.display = 'none';
+                if (adminFields) adminFields.style.display = 'block';
+                if (empInput) empInput.removeAttribute('required');
+                if (adminCodeInput) adminCodeInput.setAttribute('required', 'true');
+                if (infoText) infoText.textContent = 'Requires valid Admin Authorization Passcode to create an Admin account.';
+                if (submitBtn) {
+                    submitBtn.innerHTML = 'Register as Admin <i class="fa-solid fa-shield-halved"></i>';
+                    submitBtn.style.background = 'var(--warning-color)';
+                }
+            } else {
+                if (passPill) passPill.classList.add('active');
+                if (staffFields) staffFields.style.display = 'none';
+                if (adminFields) adminFields.style.display = 'none';
+                if (empInput) empInput.removeAttribute('required');
+                if (adminCodeInput) adminCodeInput.removeAttribute('required');
+                if (infoText) infoText.textContent = 'A 6-digit email authentication code will be sent to verify your address.';
+                if (submitBtn) {
+                    submitBtn.innerHTML = 'Verify Email & Register as Passenger <i class="fa-solid fa-arrow-right"></i>';
+                    submitBtn.style.background = 'var(--accent-color)';
+                }
+            }
+        }
+
+        document.getElementById('signup-form').addEventListener('submit', async (e) => {
             e.preventDefault();
 
             const name = document.getElementById('signup-name').value.trim();
@@ -798,6 +892,7 @@
             const city = document.getElementById('signup-city').value;
             const password = document.getElementById('signup-password').value;
             const confirmPassword = document.getElementById('signup-confirm-password').value;
+            const banner = document.getElementById('signup-status-banner');
 
             if (password.length < 6) {
                 alert('Password must be at least 6 characters long.');
@@ -809,6 +904,92 @@
                 return;
             }
 
+            // 1. BUS STAFF SIGN UP
+            if (currentSignupRole === 'staff') {
+                const staffType = document.getElementById('signup-staff-type').value;
+                const employeeId = document.getElementById('signup-emp-id').value.trim();
+                if (!employeeId) {
+                    alert('Employee / Staff ID is required for Bus Staff.');
+                    return;
+                }
+                let handled = false;
+                try {
+                    const res = await fetch(`${getAuthApiBase()}/api/staff/signup`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ fullName: name, email, phone, employeeId, password, confirmPassword, staffType, city })
+                    });
+                    const ct = res.headers.get('content-type') || '';
+                    if (ct.includes('application/json')) {
+                        const data = await res.json();
+                        handled = true;
+                        if (res.ok && data.success) {
+                            banner.style.display = 'block';
+                            banner.style.background = 'rgba(16, 185, 129, 0.15)';
+                            banner.style.border = '1px solid rgba(16, 185, 129, 0.45)';
+                            banner.style.color = '#6ee7b7';
+                            banner.innerHTML = `<strong><i class="fa-solid fa-clock"></i> Pending Approval:</strong> ${data.message}`;
+                            document.getElementById('signup-form').reset();
+                        } else {
+                            alert(data.error || 'Bus Staff registration failed.');
+                        }
+                        return;
+                    }
+                } catch (err) {}
+
+                if (!handled) {
+                    let list = [];
+                    try { list = JSON.parse(localStorage.getItem('spt-staff-accounts')) || []; } catch (e) {}
+                    if (list.some(s => (s.email || '').toLowerCase() === email.toLowerCase())) {
+                        alert('A Bus Staff account with this email already exists.');
+                        return;
+                    }
+                    list.unshift({
+                        id: 'STAFF-' + Date.now().toString(36).toUpperCase().slice(-5),
+                        fullName: name, email, phone, employeeId, password, staffType, city,
+                        status: 'PENDING', assignedBus: 'KA-01-AB-1234', assignedRoute: '500A', shift: '6:00 AM – 2:00 PM'
+                    });
+                    localStorage.setItem('spt-staff-accounts', JSON.stringify(list));
+                    banner.style.display = 'block';
+                    banner.style.background = 'rgba(16, 185, 129, 0.15)';
+                    banner.style.border = '1px solid rgba(16, 185, 129, 0.45)';
+                    banner.style.color = '#6ee7b7';
+                    banner.innerHTML = '<strong><i class="fa-solid fa-clock"></i> Pending Approval:</strong> Your bus staff account has been created successfully. Please wait for admin approval.';
+                    document.getElementById('signup-form').reset();
+                }
+                return;
+            }
+
+            // 2. ADMIN SIGN UP
+            if (currentSignupRole === 'admin') {
+                const adminPasscode = document.getElementById('signup-admin-passcode').value;
+                try {
+                    const res = await fetch(`${getAuthApiBase()}/api/auth/admin-signup`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, email, password, adminPasscode, city })
+                    });
+                    const ct = res.headers.get('content-type') || '';
+                    if (ct.includes('application/json')) {
+                        const data = await res.json();
+                        if (res.ok && data.success) {
+                            loginSuccess({ ...data.user, role: 'ADMIN', token: data.token });
+                        } else {
+                            alert(data.error || 'Admin registration failed.');
+                        }
+                        return;
+                    }
+                } catch (err) {}
+
+                if (adminPasscode !== 'admin123') {
+                    alert('Invalid Admin Authorization Passcode.');
+                    return;
+                }
+                loginSuccess({ name, email, phone, city, role: 'ADMIN', token: 'ADMIN-LOCAL-' + Date.now() });
+                return;
+            }
+
+            // 3. PASSENGER SIGN UP
             const users = getUsers();
             const exists = users.some(u => u.email.toLowerCase() === email.toLowerCase());
             if (exists) {
@@ -818,19 +999,17 @@
                 return;
             }
 
-            // Create pending user object
             pendingAuthUser = {
                 name: name,
                 email: email,
                 phone: phone,
                 city: city,
                 password: password,
-                role: 'passenger',
+                role: 'PASSENGER',
                 emailVerified: false,
                 createdAt: new Date().toISOString()
             };
 
-            // Launch Email Authentication OTP step
             startOtpVerification(pendingAuthUser, 'signup');
         });
 

@@ -2259,14 +2259,16 @@ app.post('/api/auth/login', (req, res) => {
 
     // 1. ADMIN Login
     if (requestedRole === 'ADMIN') {
-        if (password === ADMIN_PASSCODE || (em === 'admin@transit.in' && password === ADMIN_PASSCODE)) {
+        const regAdmin = (db.admins || []).find(a => (a.email || '').toLowerCase() === em);
+        const validRegAdmin = regAdmin && regAdmin.password && regAdmin.password.h && hash(password || '', regAdmin.password.salt).h === regAdmin.password.h;
+        if (validRegAdmin || password === ADMIN_PASSCODE || (em === 'admin@transit.in' && password === ADMIN_PASSCODE)) {
             const token = createSessionToken({ role: 'ADMIN', email: em || 'admin@transit.in' });
             return res.json({
                 success: true,
                 message: 'Admin authentication successful',
                 token,
                 role: 'ADMIN',
-                user: { name: 'Transit Control Admin', email: em || 'admin@transit.in', role: 'ADMIN' }
+                user: { name: (regAdmin && regAdmin.name) || 'Transit Control Admin', email: em || 'admin@transit.in', role: 'ADMIN' }
             });
         }
         return res.status(401).json({ success: false, error: 'Invalid administrator credentials.' });
@@ -2364,6 +2366,38 @@ app.post('/api/auth/signup', (req, res) => {
         token,
         role: 'PASSENGER',
         user: u.profile
+    });
+});
+
+app.post('/api/auth/admin-signup', (req, res) => {
+    const { name, email, password, adminPasscode, city } = req.body || {};
+    if (!name || !email || !password) return bad(res, 'Name, email, and password are required.');
+    if (adminPasscode !== ADMIN_PASSCODE) {
+        return res.status(403).json({ success: false, error: 'Invalid Admin Authorization Passcode.' });
+    }
+    const em = email.trim().toLowerCase();
+    if (!Array.isArray(db.admins)) db.admins = [];
+    if (db.admins.some(a => (a.email || '').toLowerCase() === em)) {
+        return res.status(409).json({ success: false, error: 'An Admin account with this email already exists.' });
+    }
+    const adminRec = {
+        id: 'ADM-' + Date.now().toString(36).toUpperCase().slice(-5),
+        name: name.trim(),
+        email: em,
+        city: city || 'Delhi',
+        role: 'ADMIN',
+        password: hash(password),
+        createdAt: new Date().toISOString()
+    };
+    db.admins.push(adminRec);
+    const token = createSessionToken({ role: 'ADMIN', email: em });
+    save();
+    res.status(201).json({
+        success: true,
+        message: 'Admin account registered successfully.',
+        token,
+        role: 'ADMIN',
+        user: { name: adminRec.name, email: adminRec.email, city: adminRec.city, role: 'ADMIN' }
     });
 });
 
