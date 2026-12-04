@@ -52,12 +52,26 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 3. Highlight active nav link based on current URL
+    // 2.5 Role-based Navbar Visibility (BUS_STAFF -> Staff Console + Profile only; ADMIN -> Admin only)
+    const activeRole = (localStorage.getItem('spt-user-role') || 'PASSENGER').toUpperCase();
     const currentPage = window.location.pathname.split('/').pop() || 'index.html';
+    if (navLinks && activeRole === 'BUS_STAFF' && currentPage !== 'staff-dashboard.html') {
+        navLinks.innerHTML = `
+            <a href="staff-dashboard.html"><i class="fa-solid fa-gauge-high"></i> Staff Console</a>
+            <a href="staff-dashboard.html#profile"><i class="fa-solid fa-user"></i> Profile</a>
+        `;
+    } else if (navLinks && activeRole === 'ADMIN' && currentPage !== 'admin.html') {
+        navLinks.innerHTML = `
+            <a href="admin.html"><i class="fa-solid fa-sliders"></i> Admin Control Module</a>
+        `;
+    }
+
+    // 3. Highlight active nav link based on current URL
     const navAnchors = document.querySelectorAll('.nav-links a');
     
     navAnchors.forEach(a => {
         const href = a.getAttribute('href');
+        if (!href || href.startsWith('javascript:')) return;
         if (href === currentPage) {
             a.classList.add('active');
         } else {

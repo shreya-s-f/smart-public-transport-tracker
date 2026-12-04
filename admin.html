@@ -169,31 +169,19 @@
 
     <!-- Floating Glass Navbar -->
         <!-- Top Navigation Bar (One-Bar Centered) -->
-    <nav class="navbar" role="navigation" aria-label="Main Navigation">
-        <a href="index.html" class="nav-brand" aria-label="Transit.IN Home">
-            <i class="fa-solid fa-bus-simple"></i> TRANSIT<span class="brand-dot">.</span>IN
+    <nav class="navbar" role="navigation" aria-label="Admin Navigation">
+        <a href="admin.html" class="nav-brand" aria-label="Transit.IN Admin">
+            <i class="fa-solid fa-bus-simple"></i> TRANSIT<span class="brand-dot">.</span>IN <span style="font-size: 0.72rem; color: #FBBF24; margin-left: 0.35rem; font-weight: 700;">ADMIN</span>
         </a>
         
         <div class="nav-links" id="nav-links">
-            <a href="index.html" class=""><i class="fa-solid fa-gauge-high"></i> Dashboard</a>
-            <a href="routes.html" class=""><i class="fa-solid fa-route"></i> Routes</a>
-            <a href="tracking.html" class=""><i class="fa-solid fa-map-location-dot"></i> Tracking</a>
-            <a href="timetable.html" class=""><i class="fa-solid fa-clock"></i> Timetable</a>
-            <a href="notifications.html" class=""><i class="fa-solid fa-bell"></i> Alerts</a>
-            <a href="booking.html" class=""><i class="fa-solid fa-ticket"></i> Booking</a>
-            <a href="safety.html" class=""><i class="fa-solid fa-shield-heart" style="color: #ef4444;"></i> Safety</a>
-            <a href="voice.html" class=""><i class="fa-solid fa-microphone" style="color: #38bdf8;"></i> Voice AI</a>
-            <a href="admin.html" class="active"><i class="fa-solid fa-sliders"></i> Admin</a>
-            <a href="profile.html" class=""><i class="fa-solid fa-user"></i> Profile</a>
+            <a href="admin.html" class="active"><i class="fa-solid fa-sliders"></i> Admin Control Module</a>
         </div>
         
         <div class="nav-actions">
             <div id="backend-status-pill" class="backend-status-pill online" title="Backend: Online (Port 5000)">
                 <span class="backend-dot-live"></span>
             </div>
-            <button class="kbd-shortcut" id="navCmdKBtn" title="Search Everything (Ctrl + K)">
-                <i class="fa-solid fa-magnifying-glass"></i> <span>Ctrl K</span>
-            </button>
             <select class="city-selector" aria-label="Select City">
                 <option value="Delhi">Delhi</option>
                 <option value="Mumbai">Mumbai</option>
@@ -205,6 +193,9 @@
             </select>
             <button id="theme-toggle" class="theme-toggle" aria-label="Toggle Dark Mode">
                 <i id="theme-icon" class="fa-solid fa-moon"></i>
+            </button>
+            <button onclick="window.TransitAuth && window.TransitAuth.logout()" class="sim-btn" style="padding: 0.4rem 0.85rem; color: #F87171; border-color: rgba(239,68,68,0.35); cursor: pointer;">
+                <i class="fa-solid fa-right-from-bracket"></i> Sign Out
             </button>
             <button id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Menu">
                 <i class="fa-solid fa-bars"></i>

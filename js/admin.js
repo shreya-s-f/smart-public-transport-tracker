@@ -1938,13 +1938,30 @@ async function renderStaffManagementTable() {
 
 async function updateStaffStatus(id, status) {
     const headers = window.TransitAuth ? window.TransitAuth.getAuthHeaders() : {};
-    const res = await fetch(`${API_BASE}/api/admin/staff/${encodeURIComponent(id)}/status`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify({ status })
-    });
-    const data = await res.json();
-    showAdminToast(data.message || data.error || 'Staff status updated.');
+    try {
+        const res = await fetch(`${API_BASE}/api/admin/staff/${encodeURIComponent(id)}/status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body: JSON.stringify({ status })
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+            const data = await res.json();
+            showAdminToast(data.message || data.error || 'Staff status updated.');
+            await renderStaffManagementTable();
+            return;
+        }
+    } catch (e) {}
+
+    // Static / offline fallback
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('spt-staff-accounts')) || []; } catch (e) {}
+    const st = list.find(s => s.id === id);
+    if (st) {
+        st.status = status;
+        localStorage.setItem('spt-staff-accounts', JSON.stringify(list));
+    }
+    showAdminToast(`Bus Staff status updated to ${status}.`);
     await renderStaffManagementTable();
 }
 
@@ -1964,14 +1981,34 @@ async function submitStaffAssignment(e) {
     const shift = document.getElementById('assign-shift-input').value.trim();
     const headers = window.TransitAuth ? window.TransitAuth.getAuthHeaders() : {};
 
-    const res = await fetch(`${API_BASE}/api/admin/staff/${encodeURIComponent(id)}/assign`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify({ assignedBus, assignedRoute, shift })
-    });
-    const data = await res.json();
+    try {
+        const res = await fetch(`${API_BASE}/api/admin/staff/${encodeURIComponent(id)}/assign`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body: JSON.stringify({ assignedBus, assignedRoute, shift })
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+            const data = await res.json();
+            closeModal('assign-staff-modal');
+            showAdminToast(data.message || data.error || 'Bus & shift assigned.');
+            await renderStaffManagementTable();
+            return;
+        }
+    } catch (err) {}
+
+    // Static / offline fallback
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('spt-staff-accounts')) || []; } catch (err) {}
+    const st = list.find(s => s.id === id);
+    if (st) {
+        st.assignedBus = assignedBus;
+        st.assignedRoute = assignedRoute;
+        st.shift = shift;
+        localStorage.setItem('spt-staff-accounts', JSON.stringify(list));
+    }
     closeModal('assign-staff-modal');
-    showAdminToast(data.message || data.error || 'Bus & shift assigned.');
+    showAdminToast(`Assigned Bus ${assignedBus}, Route ${assignedRoute} (${shift}).`);
     await renderStaffManagementTable();
 }
 

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transit.IN - Bus Staff Operational Dashboard</title>
+    <title>Transit.IN - Bus Staff Console & Profile</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -13,42 +13,62 @@
     <script src="js/backend-api.js"></script>
     <script src="js/breakdown-engine.js"></script>
     <style>
-        .staff-shell { max-width: 980px; margin: 0 auto; }
+        .staff-shell {
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
         .info-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 1rem;
         }
         .info-box {
             background: rgba(59, 130, 246, 0.05);
             border: 1px solid var(--card-border);
             border-radius: 12px;
-            padding: 1rem 1.1rem;
+            padding: 1rem 1.2rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
         }
-        .info-label { font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 700; margin-bottom: 0.25rem; }
-        .info-val { font-size: 1.05rem; font-weight: 700; color: var(--text-primary); }
+        .info-label {
+            font-size: 0.74rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            margin-bottom: 0.35rem;
+        }
+        .info-val {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
         .action-stack {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 0.9rem;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 1rem;
         }
         .op-btn {
-            padding: 0.95rem 1.2rem;
+            padding: 0.95rem 1rem;
             border-radius: 12px;
             border: none;
             font-weight: 700;
-            font-size: 0.94rem;
+            font-size: 0.9rem;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 0.6rem;
+            gap: 0.55rem;
             color: #fff;
-            transition: transform 0.15s ease;
+            white-space: nowrap;
+            transition: transform 0.15s ease, box-shadow 0.2s ease;
         }
+        .op-btn:hover { transform: translateY(-2px); }
         .op-btn:active { transform: scale(0.98); }
         .btn-start { background: linear-gradient(135deg, #10b981, #059669); }
-        .btn-incident { background: linear-gradient(135deg, #ef4444, #b91c1c); box-shadow: 0 8px 24px rgba(239, 68, 68, 0.35); }
+        .btn-incident { background: linear-gradient(135deg, #ef4444, #b91c1c); box-shadow: 0 8px 24px rgba(239, 68, 68, 0.3); }
         .btn-update { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
         .btn-end { background: rgba(148, 163, 184, 0.16); border: 1px solid var(--card-border); color: var(--text-primary); }
         .btn-resolve { background: linear-gradient(135deg, #06b6d4, #0284c7); }
@@ -60,23 +80,35 @@
             padding: 1.25rem;
             margin-bottom: 1.25rem;
         }
+        .profile-detail-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1rem;
+        }
+        @media (max-width: 960px) {
+            .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .action-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 560px) {
+            .info-grid { grid-template-columns: 1fr; }
+            .action-stack { grid-template-columns: 1fr; }
+        }
     </style>
 </head>
 <body>
-    <!-- Unified Passenger/App Navigation Bar -->
-    <nav class="navbar" role="navigation" aria-label="Main Navigation">
-        <a href="index.html" class="nav-brand" aria-label="Transit.IN Home">
+    <!-- Bus Staff Navigation Bar: ONLY Staff Console & Profile -->
+    <nav class="navbar" role="navigation" aria-label="Bus Staff Navigation">
+        <a href="javascript:void(0)" onclick="switchStaffView('console')" class="nav-brand" aria-label="Transit.IN Bus Staff">
             <i class="fa-solid fa-bus-simple"></i> TRANSIT<span class="brand-dot">.</span>IN
         </a>
 
         <div class="nav-links" id="nav-links">
-            <a href="index.html"><i class="fa-solid fa-gauge-high"></i> Dashboard</a>
-            <a href="routes.html"><i class="fa-solid fa-route"></i> Routes</a>
-            <a href="tracking.html"><i class="fa-solid fa-map-location-dot"></i> Tracking</a>
-            <a href="notifications.html"><i class="fa-solid fa-bell"></i> Alerts</a>
-            <a href="safety.html"><i class="fa-solid fa-shield-heart" style="color: #ef4444;"></i> Safety</a>
-            <a href="staff-dashboard.html" class="active"><i class="fa-solid fa-id-badge" style="color: #38bdf8;"></i> Staff Console</a>
-            <a href="admin.html"><i class="fa-solid fa-sliders"></i> Admin</a>
+            <a href="javascript:void(0)" id="nav-staff-console" class="active" onclick="switchStaffView('console')">
+                <i class="fa-solid fa-gauge-high"></i> Staff Console
+            </a>
+            <a href="javascript:void(0)" id="nav-staff-profile" onclick="switchStaffView('profile')">
+                <i class="fa-solid fa-user"></i> Profile
+            </a>
         </div>
 
         <div class="nav-actions">
@@ -86,7 +118,7 @@
             <button id="theme-toggle" class="theme-toggle" aria-label="Toggle Dark Mode">
                 <i id="theme-icon" class="fa-solid fa-moon"></i>
             </button>
-            <button onclick="window.TransitAuth && window.TransitAuth.logout()" class="sim-btn" style="padding: 0.4rem 0.85rem; color: var(--danger-color); border-color: rgba(239,68,68,0.35);">
+            <button onclick="window.TransitAuth && window.TransitAuth.logout()" class="sim-btn" style="padding: 0.4rem 0.85rem; color: var(--danger-color); border-color: rgba(239,68,68,0.35); cursor: pointer;">
                 <i class="fa-solid fa-right-from-bracket"></i> Sign Out
             </button>
             <button id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Menu">
@@ -97,77 +129,141 @@
 
     <main>
         <div class="staff-shell">
-            <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem;">
-                <div>
-                    <span class="route-number" style="background: rgba(16, 185, 129, 0.14); color: var(--success-color); margin-bottom: 0.4rem; display: inline-block;">
-                        <i class="fa-solid fa-circle-check"></i> APPROVED BUS STAFF
-                    </span>
-                    <h2 style="margin: 0; font-size: 1.4rem; color: var(--text-primary);">TRANSIT.IN Bus Staff Console</h2>
-                    <div style="font-size: 0.9rem; color: var(--text-secondary); margin-top: 0.2rem;" id="staff-identity">Loading staff profile...</div>
+            <!-- VIEW 1: BUS STAFF CONSOLE -->
+            <div id="staff-console-view">
+                <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem;">
+                    <div>
+                        <span class="route-number" style="background: rgba(16, 185, 129, 0.14); color: var(--success-color); margin-bottom: 0.45rem; display: inline-block;">
+                            <i class="fa-solid fa-circle-check"></i> APPROVED BUS STAFF
+                        </span>
+                        <h2 style="margin: 0; font-size: 1.45rem; color: var(--text-primary);">TRANSIT.IN Bus Staff Console</h2>
+                        <div style="font-size: 0.92rem; color: var(--text-secondary); margin-top: 0.2rem;" id="staff-identity">Loading staff profile...</div>
+                    </div>
+                    <button onclick="switchStaffView('profile')" class="btn-primary" style="padding: 0.6rem 1.15rem; font-size: 0.88rem; border-radius: 10px; cursor: pointer;">
+                        <i class="fa-solid fa-id-card"></i> View Staff Profile
+                    </button>
                 </div>
-                <a href="tracking.html" class="btn-primary" style="text-decoration: none; padding: 0.55rem 1.1rem; font-size: 0.86rem; border-radius: 10px;">
-                    <i class="fa-solid fa-map-location-dot"></i> Open Live Map
-                </a>
+
+                <!-- Automatic Possible Incident Banner -->
+                <div id="possible-incident-container"></div>
+
+                <!-- Assigned Vehicle, Route & GPS Status (3 x 2 Grid matching main bar width) -->
+                <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem;">
+                    <div class="info-grid">
+                        <div class="info-box">
+                            <div class="info-label">Assigned Bus</div>
+                            <div class="info-val" id="st-bus">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Assigned Route</div>
+                            <div class="info-val" id="st-route">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Shift</div>
+                            <div class="info-val" id="st-shift">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">GPS Status</div>
+                            <div class="info-val" id="st-gps">🟢 Active</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Bus Status</div>
+                            <div class="info-val" id="st-bus-status">🟢 Running</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Current Location &amp; Speed</div>
+                            <div class="info-val" id="st-location" style="font-size: 0.96rem;">Silk Board Road • 32 km/h</div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--card-border); font-size: 0.82rem; color: var(--text-secondary); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+                        <span>Assigned bus, route, and shift are managed by Transit Admin.</span>
+                        <span id="st-last-gps">Last GPS sync: Just now</span>
+                    </div>
+                </div>
+
+                <!-- Operational Controls (4 equal aligned buttons) -->
+                <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem;">
+                    <h3 style="margin: 0 0 1rem 0; font-size: 1.12rem; color: var(--text-primary);">Trip &amp; Incident Controls</h3>
+                    <div class="action-stack">
+                        <button class="op-btn btn-start" onclick="startStaffTrip()">
+                            <i class="fa-solid fa-play"></i> START TRIP
+                        </button>
+                        <button class="op-btn btn-incident" onclick="openIncidentModal()">
+                            <i class="fa-solid fa-triangle-exclamation"></i> 🚨 REPORT INCIDENT
+                        </button>
+                        <button class="op-btn btn-update" onclick="openServiceUpdateModal()">
+                            <i class="fa-solid fa-bullhorn"></i> SEND SERVICE UPDATE
+                        </button>
+                        <button class="op-btn btn-end" onclick="endStaffTrip()">
+                            <i class="fa-solid fa-stop"></i> END TRIP
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Active Incident Card -->
+                <div id="active-staff-incident-panel"></div>
             </div>
 
-            <!-- Automatic Possible Incident Banner -->
-            <div id="possible-incident-container"></div>
-
-            <!-- Assigned Vehicle, Route & GPS Status -->
-            <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem;">
-                <div class="info-grid">
-                    <div class="info-box">
-                        <div class="info-label">Assigned Bus</div>
-                        <div class="info-val" id="st-bus">—</div>
+            <!-- VIEW 2: BUS STAFF PROFILE -->
+            <div id="staff-profile-view" style="display: none;">
+                <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                    <div style="display: flex; align-items: center; gap: 1.1rem;">
+                        <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(59, 130, 246, 0.16); color: var(--accent-color); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: 800; border: 2px solid rgba(59, 130, 246, 0.35);">
+                            <i class="fa-solid fa-user-tie"></i>
+                        </div>
+                        <div>
+                            <h2 style="margin: 0 0 0.25rem 0; font-size: 1.45rem; color: var(--text-primary);" id="prof-fullname">Rahul Sharma</h2>
+                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                <span class="route-number" style="background: rgba(59, 130, 246, 0.14); color: var(--accent-color);" id="prof-stafftype">DRIVER</span>
+                                <span class="route-number" style="background: rgba(16, 185, 129, 0.14); color: var(--success-color);" id="prof-status">APPROVED</span>
+                            </div>
+                        </div>
                     </div>
-                    <div class="info-box">
-                        <div class="info-label">Assigned Route</div>
-                        <div class="info-val" id="st-route">—</div>
-                    </div>
-                    <div class="info-box">
-                        <div class="info-label">Shift</div>
-                        <div class="info-val" id="st-shift">—</div>
-                    </div>
-                    <div class="info-box">
-                        <div class="info-label">GPS Status</div>
-                        <div class="info-val" id="st-gps">🟢 Active</div>
-                    </div>
-                    <div class="info-box">
-                        <div class="info-label">Bus Status</div>
-                        <div class="info-val" id="st-bus-status">🟢 Running</div>
-                    </div>
-                    <div class="info-box">
-                        <div class="info-label">Current Location &amp; Speed</div>
-                        <div class="info-val" id="st-location" style="font-size: 0.92rem;">Silk Board • 32 km/h</div>
-                    </div>
+                    <button onclick="switchStaffView('console')" class="sim-btn" style="padding: 0.55rem 1rem; cursor: pointer;">
+                        <i class="fa-solid fa-arrow-left"></i> Back to Staff Console
+                    </button>
                 </div>
-                <div style="margin-top: 0.9rem; font-size: 0.8rem; color: var(--text-secondary); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-                    <span>Assigned bus, route, and shift are managed by Transit Admin.</span>
-                    <span id="st-last-gps">Last GPS sync: Just now</span>
+
+                <div class="glass-card animate-fade-in-up">
+                    <h3 style="margin: 0 0 1.1rem 0; font-size: 1.12rem; color: var(--text-primary);">
+                        <i class="fa-solid fa-id-badge" style="color: var(--accent-color);"></i> Bus Staff Information &amp; Duty Assignment
+                    </h3>
+                    <div class="profile-detail-grid">
+                        <div class="info-box">
+                            <div class="info-label">Employee / Staff ID</div>
+                            <div class="info-val" id="prof-empid">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Official Email</div>
+                            <div class="info-val" id="prof-email" style="font-size: 0.95rem;">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Phone Number</div>
+                            <div class="info-val" id="prof-phone">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Operating City</div>
+                            <div class="info-val" id="prof-city">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Assigned Bus</div>
+                            <div class="info-val" id="prof-bus">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Assigned Route</div>
+                            <div class="info-val" id="prof-route">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Duty Shift</div>
+                            <div class="info-val" id="prof-shift">—</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="info-label">Account Role</div>
+                            <div class="info-val">BUS_STAFF</div>
+                        </div>
+                    </div>
                 </div>
             </div>
-
-            <!-- Operational Controls -->
-            <div class="glass-card animate-fade-in-up" style="margin-bottom: 1.25rem;">
-                <h3 style="margin: 0 0 1rem 0; font-size: 1.1rem; color: var(--text-primary);">Trip &amp; Incident Controls</h3>
-                <div class="action-stack">
-                    <button class="op-btn btn-start" onclick="startStaffTrip()">
-                        <i class="fa-solid fa-play"></i> START TRIP
-                    </button>
-                    <button class="op-btn btn-incident" onclick="openIncidentModal()">
-                        <i class="fa-solid fa-triangle-exclamation"></i> 🚨 REPORT INCIDENT
-                    </button>
-                    <button class="op-btn btn-update" onclick="openServiceUpdateModal()">
-                        <i class="fa-solid fa-bullhorn"></i> SEND SERVICE UPDATE
-                    </button>
-                    <button class="op-btn btn-end" onclick="endStaffTrip()">
-                        <i class="fa-solid fa-stop"></i> END TRIP
-                    </button>
-                </div>
-            </div>
-
-            <!-- Active Incident Card -->
-            <div id="active-staff-incident-panel"></div>
 
             <div id="staff-toast" style="display:none; padding: 0.9rem 1.15rem; border-radius: 12px; font-weight: 600; margin-top: 0.8rem;"></div>
         </div>
@@ -251,6 +347,25 @@
         let currentIncidents = [];
         let currentCoords = { lat: 12.9177, lng: 77.6238 };
 
+        function switchStaffView(view) {
+            const consoleView = document.getElementById('staff-console-view');
+            const profileView = document.getElementById('staff-profile-view');
+            const navConsole = document.getElementById('nav-staff-console');
+            const navProfile = document.getElementById('nav-staff-profile');
+
+            if (view === 'profile') {
+                if (consoleView) consoleView.style.display = 'none';
+                if (profileView) profileView.style.display = 'block';
+                if (navConsole) navConsole.classList.remove('active');
+                if (navProfile) navProfile.classList.add('active');
+            } else {
+                if (consoleView) consoleView.style.display = 'block';
+                if (profileView) profileView.style.display = 'none';
+                if (navConsole) navConsole.classList.add('active');
+                if (navProfile) navProfile.classList.remove('active');
+            }
+        }
+
         function getApiBase() {
             if (window.TransitBackendAPI && typeof TransitBackendAPI.getBaseUrl === 'function') {
                 return TransitBackendAPI.getBaseUrl();
@@ -307,13 +422,21 @@
 
             // Static / offline fallback
             if (!loadedFromServer) {
-                const profName = localStorage.getItem('spt-profile-name') || 'Rahul Sharma';
-                const staffType = localStorage.getItem('spt-staff-type') || 'DRIVER';
-                currentStaff = {
+                let storedStaff = null;
+                try {
+                    const list = JSON.parse(localStorage.getItem('spt-staff-accounts')) || [];
+                    const em = (localStorage.getItem('spt-user-email') || '').toLowerCase();
+                    storedStaff = list.find(s => (s.email || '').toLowerCase() === em) || null;
+                } catch (e) {}
+
+                currentStaff = storedStaff || {
                     id: 'STAFF-101',
                     employeeId: 'EMP-KA-5001',
-                    fullName: profName,
-                    staffType,
+                    fullName: localStorage.getItem('spt-profile-name') || 'Rahul Sharma',
+                    email: localStorage.getItem('spt-user-email') || 'rahul.driver@transit.in',
+                    phone: '+91 98450 11223',
+                    staffType: localStorage.getItem('spt-staff-type') || 'DRIVER',
+                    status: localStorage.getItem('spt-staff-status') || 'APPROVED',
                     assignedBus: 'KA-01-AB-1234',
                     assignedRoute: '500A',
                     city: localStorage.getItem('spt-city') || 'Bangalore',
@@ -345,6 +468,18 @@
                 currentStaff.busStatus === 'RUNNING' ? '🟢 Running' : '⚪ Idle';
             document.getElementById('st-location').textContent = `${currentStaff.currentLocation || 'Depot'} • ${currentStaff.currentSpeed || 0} km/h`;
             document.getElementById('st-last-gps').textContent = `Last GPS sync: ${currentStaff.lastGpsAt ? new Date(currentStaff.lastGpsAt).toLocaleTimeString() : 'Standby'}`;
+
+            // Populate Staff Profile view
+            document.getElementById('prof-fullname').textContent = currentStaff.fullName || 'Bus Staff';
+            document.getElementById('prof-stafftype').textContent = currentStaff.staffType || 'DRIVER';
+            document.getElementById('prof-status').textContent = currentStaff.status || 'APPROVED';
+            document.getElementById('prof-empid').textContent = currentStaff.employeeId || 'EMP-KA-5001';
+            document.getElementById('prof-email').textContent = currentStaff.email || 'staff@transit.in';
+            document.getElementById('prof-phone').textContent = currentStaff.phone || '+91 98450 11223';
+            document.getElementById('prof-city').textContent = currentStaff.city || 'Bangalore';
+            document.getElementById('prof-bus').textContent = currentStaff.assignedBus || 'Unassigned';
+            document.getElementById('prof-route').textContent = currentStaff.assignedRoute || 'Unassigned';
+            document.getElementById('prof-shift').textContent = currentStaff.shift || 'Not Scheduled';
 
             if (currentStaff.latitude && currentStaff.longitude) {
                 currentCoords = { lat: currentStaff.latitude, lng: currentStaff.longitude };
@@ -500,7 +635,10 @@
             loadStaffDashboard();
         });
 
-        document.addEventListener('DOMContentLoaded', loadStaffDashboard);
+        document.addEventListener('DOMContentLoaded', () => {
+            if (window.location.hash === '#profile') switchStaffView('profile');
+            loadStaffDashboard();
+        });
     </script>
 </body>
 </html>
