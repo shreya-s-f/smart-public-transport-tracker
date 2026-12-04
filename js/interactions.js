@@ -251,6 +251,16 @@
     } catch (e) {}
   }
 
+  // Global Click Blink / Luminous Pulse on Buttons & Cards
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('button, .op-btn, .btn-primary, .btn-primary-gradient, .sim-btn, .admin-tab-btn, .filter-pill, .glass-card, .info-box, .detail-row, .nav-links a');
+    if (!el) return;
+    el.classList.remove('transit-click-blink');
+    void el.offsetWidth;
+    el.classList.add('transit-click-blink');
+    setTimeout(() => el.classList.remove('transit-click-blink'), 450);
+  });
+
   // Expose global interface
   window.TransitInteractions = {
     showToast: showTransitToast,
