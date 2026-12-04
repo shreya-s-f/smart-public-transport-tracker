@@ -348,16 +348,19 @@
         <!-- ========================================== -->
         <div id="view-signup" style="display: none;">
             <!-- Sign Up Role Selector: Passenger vs Bus Staff vs Admin -->
-            <div class="role-pill-bar" style="margin-bottom: 1.1rem;">
-                <button type="button" id="signup-pill-passenger" class="role-pill active" onclick="selectSignupRole('passenger')">
-                    <i class="fa-solid fa-user"></i> Passenger
-                </button>
-                <button type="button" id="signup-pill-staff" class="role-pill" onclick="selectSignupRole('staff')">
-                    <i class="fa-solid fa-bus-simple"></i> Bus Staff
-                </button>
-                <button type="button" id="signup-pill-admin" class="role-pill" onclick="selectSignupRole('admin')">
-                    <i class="fa-solid fa-user-shield"></i> Admin
-                </button>
+            <div style="margin-bottom: 1.1rem;">
+                <label class="auth-label" style="display: block; margin-bottom: 0.45rem; color: #cbd5e1;">Sign Up As</label>
+                <div class="role-pill-bar" style="margin-bottom: 0;">
+                    <button type="button" id="signup-pill-passenger" class="role-pill active" onclick="selectSignupRole('passenger')">
+                        <i class="fa-solid fa-user"></i> Passenger
+                    </button>
+                    <button type="button" id="signup-pill-staff" class="role-pill" onclick="selectSignupRole('staff')">
+                        <i class="fa-solid fa-bus-simple"></i> Bus Staff
+                    </button>
+                    <button type="button" id="signup-pill-admin" class="role-pill" onclick="selectSignupRole('admin')">
+                        <i class="fa-solid fa-user-shield"></i> Admin
+                    </button>
+                </div>
             </div>
 
             <div id="signup-status-banner" style="display: none; padding: 0.9rem 1rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.86rem; line-height: 1.45;"></div>
@@ -557,7 +560,8 @@
                 tabSignup.classList.add('active');
                 viewSignin.style.display = 'none';
                 viewSignup.style.display = 'block';
-                subtitle.textContent = 'Create your commuter account with email authentication';
+                subtitle.textContent = 'Choose your role (Passenger, Bus Staff, or Admin) to register';
+                if (typeof selectSignupRole === 'function') selectSignupRole(currentSignupRole || 'passenger');
             } else {
                 tabSignup.classList.remove('active');
                 tabSignin.classList.add('active');
@@ -1234,12 +1238,20 @@
                 }
             }, 400);
         }
-        // Pre-select role from URL query (?role=ADMIN or ?role=BUS_STAFF)
+        // Pre-select role & mode from URL query (?mode=signup&role=ADMIN or ?role=BUS_STAFF)
         document.addEventListener('DOMContentLoaded', () => {
             const p = new URLSearchParams(window.location.search);
+            const m = (p.get('mode') || '').toLowerCase();
             const r = (p.get('role') || '').toUpperCase();
-            if (r === 'ADMIN') selectRole('admin');
-            else if (r === 'BUS_STAFF' || r === 'STAFF') selectRole('staff');
+            if (m === 'signup') {
+                switchAuthMode('signup');
+                if (r === 'ADMIN') selectSignupRole('admin');
+                else if (r === 'BUS_STAFF' || r === 'STAFF') selectSignupRole('staff');
+                else selectSignupRole('passenger');
+            } else {
+                if (r === 'ADMIN') selectRole('admin');
+                else if (r === 'BUS_STAFF' || r === 'STAFF') selectRole('staff');
+            }
         });
     </script>
     <script src="js/transit-3d-bg.js" defer></script>
