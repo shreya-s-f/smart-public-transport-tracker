@@ -55,13 +55,20 @@ if (gs) {
 
 /* new sections */
 const main = $('main');
+const rank = [['Bagalkot', 97], ['Hyderabad', 95], ['Delhi', 94], ['Chennai', 93], ['Mumbai', 92], ['Bangalore', 91], ['Pune', 90]];
+const says = [['Aditi, Pune', 'The live radar is spot on. I stopped waiting at the stop and leave home when the bus is 4 minutes away.'], ['Ravi, Bangalore', 'Planner found a transfer I never knew existed. Saves me 15 minutes every morning.'], ['Meera, Delhi', 'The SOS shield and live ride sharing make late commutes feel far safer.'], ['Kiran, Bagalkot', 'QR tickets mean no more fumbling for change. Clean and quick.'], ['Farhan, Hyderabad', 'The delay alerts alone are worth it. Rainy days are finally predictable.']];
+const card = t => `<div class="glass-card tcard"><div class="stars">${'<i class="fa-solid fa-star"></i>'.repeat(5)}</div><p>${t[1]}</p><small>${t[0]}</small></div>`;
 const html = `
-<h2 class="sec-title rv"><i class="fa-solid fa-calculator" style="color:var(--ac)"></i> Route Fare &amp; Time Estimator</h2>
-<div class="glass-card fare-wrap rv"><div><p style="margin:0;color:var(--text-secondary)">Pick a transit mode and distance to estimate trip fare and travel time.</p>
+<h2 class="sec-title rv"><i class="fa-solid fa-calculator" style="color:var(--ac)"></i> Fare &amp; time estimator</h2>
+<div class="glass-card fare-wrap rv"><div><p style="margin:0;color:var(--text-secondary)">Pick a ride type and drag the distance. Figures are demo estimates.</p>
 <div class="mode-tabs"><button class="on" data-m="bus">City bus</button><button data-m="ev">Electric AC</button><button data-m="feeder">Metro feeder</button></div>
 <label style="font-weight:700">Distance: <span id="fare-km-l" style="color:var(--ac)">12 km</span></label><input type="range" id="fare-km" min="1" max="45" value="12"></div>
-<div class="fare-out"><div><b id="fare-amt">₹0</b><span>Estimated Fare</span></div><div><b id="fare-time">0 min</b><span>Travel Time</span></div></div></div>
-<div class="cta rv"><h2 style="margin:0 0 .4rem">Get service alerts in your inbox</h2><p style="margin:0;color:var(--text-secondary)">Delays, breakdowns, replacement buses, and diversions for your city.</p>
+<div class="fare-out"><div><b id="fare-amt">₹0</b><span>Fare</span></div><div><b id="fare-time">0 min</b><span>Travel time</span></div><div><b id="fare-co2">0 kg</b><span>CO₂ saved vs car</span></div></div></div>
+<h2 class="sec-title rv"><i class="fa-solid fa-ranking-star" style="color:var(--ac)"></i> On-time ranking by city</h2>
+<div class="glass-card rv" style="padding:1.6rem" id="lb">${rank.map(r => `<div class="lb-row"><strong>${r[0]}</strong><div class="lb-bar"><i data-w="${r[1]}"></i></div><span>${r[1]}%</span></div>`).join('')}</div>
+<h2 class="sec-title rv"><i class="fa-solid fa-heart" style="color:#ef4444"></i> Loved by commuters</h2>
+<div class="marquee rv"><div class="marquee-track">${says.concat(says).map(card).join('')}</div></div>
+<div class="cta rv"><h2 style="margin:0 0 .4rem">Get service alerts in your inbox</h2><p style="margin:0;color:var(--text-secondary)">Delays, diversions and new routes for your city. No spam.</p>
 <form id="news"><input type="email" required placeholder="you@example.com" aria-label="Email"><button class="btn-primary" type="submit">Subscribe</button></form>
 <div style="margin-top: 0.65rem; font-size: 0.8rem; color: var(--text-secondary); text-align: center;">
     <i class="fa-solid fa-bell" style="color: #38bdf8;"></i> Real-time alerts delivered to Outbox &amp; Email • <a href="javascript:void(0)" id="view-email-preview-link" style="color: #38bdf8; text-decoration: underline; font-weight: 500;"><i class="fa-solid fa-envelope-open-text"></i> View Dispatched Email &amp; SMTP Settings</a>
@@ -77,6 +84,7 @@ const calc = () => {
   const d = +$('#fare-km').value, M = modes[m]; $('#fare-km-l').textContent = d + ' km';
   tween($('#fare-amt'), Math.round(M.b + M.r * d), v => '₹' + Math.round(v));
   tween($('#fare-time'), Math.round(d / M.s * 60) + 6, v => Math.round(v) + ' min');
+  tween($('#fare-co2'), (.17 - M.c) * d, v => v.toFixed(1) + ' kg');
 };
 $('#fare-km').oninput = calc;
 $$('.mode-tabs button').forEach(b => b.onclick = () => { $$('.mode-tabs button').forEach(x => x.classList.remove('on')); b.classList.add('on'); m = b.dataset.m; calc(); });
